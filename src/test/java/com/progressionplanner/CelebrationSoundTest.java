@@ -2,10 +2,13 @@ package com.progressionplanner;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.BufferedInputStream;
 import java.io.InputStream;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
@@ -42,5 +45,33 @@ public class CelebrationSoundTest
 		assertEquals(-40f, CelebrationSound.gain(1), 0.001f);
 		// Out of range values are clamped
 		assertEquals(0f, CelebrationSound.gain(150), 0.001f);
+	}
+
+	@Test
+	public void planFanfareReplacesAWaitingGoalFanfare()
+	{
+		ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
+		try
+		{
+			CelebrationSound sound = new CelebrationSound(null, executor);
+			sound.play(CelebrationSound.GOAL, CelebrationSound.VOLUME);
+			assertEquals(CelebrationSound.GOAL, sound.pending());
+			// The last goal completes the plan in the same moment: only the plan's fanfare is left
+			sound.play(CelebrationSound.PLAN, CelebrationSound.VOLUME);
+			assertEquals(CelebrationSound.PLAN, sound.pending());
+			// A goal after that does not replace the plan's fanfare
+			sound.play(CelebrationSound.GOAL, CelebrationSound.VOLUME);
+			assertEquals(CelebrationSound.PLAN, sound.pending());
+			// Stopping the plugin drops a sound that has not started
+			sound.stop();
+			assertNull(sound.pending());
+			// Volume 0 plays nothing
+			sound.play(CelebrationSound.GOAL, 0);
+			assertNull(sound.pending());
+		}
+		finally
+		{
+			executor.shutdownNow();
+		}
 	}
 }

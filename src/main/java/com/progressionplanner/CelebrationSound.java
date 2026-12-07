@@ -1,22 +1,19 @@
 package com.progressionplanner;
 
-import java.io.BufferedInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.concurrent.ScheduledExecutorService;
-import javax.sound.sampled.AudioInputStream;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.Clip;
-import javax.sound.sampled.FloatControl;
-import javax.sound.sampled.LineEvent;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.client.audio.AudioPlayer;
 
 /**
  * The celebration sounds: a short fanfare when a goal is reached, a bigger one when the whole plan is done. They are
- * made for this plugin (tools/make_sounds.py) and played on RuneLite's background thread, never on the game's. A new
- * sound stops the one still playing, so reaching the last goal plays only the plan's fanfare.
+ * made for this plugin (tools/make_sounds.py) and played with RuneLite's AudioPlayer on RuneLite's background thread,
+ * never on the game's. Reaching the last goal also completes the plan in the same moment; the sound waits a moment
+ * (WAIT_MILLIS) so that only the plan's fanfare plays then, not both on top of each other.
  */
 @Slf4j
 final class CelebrationSound
@@ -25,75 +22,87 @@ final class CelebrationSound
 	static final String PLAN = "plan_completed.wav";
 	// How loud the sounds play, from 0 to 100
 	static final int VOLUME = 60;
+	// Time to wait for a plan completed right after a goal; far shorter than a game tick, so it is not noticed
+	static final long WAIT_MILLIS = 100;
 
+	private final AudioPlayer audioPlayer;
 	private final ScheduledExecutorService executor;
-	private Clip playing;
+	private String pending;
+	private int pendingVolume;
+	private ScheduledFuture<?> task;
 
-	CelebrationSound(ScheduledExecutorService executor)
+	CelebrationSound(AudioPlayer audioPlayer, ScheduledExecutorService executor)
 	{
+		this.audioPlayer = audioPlayer;
 		this.executor = executor;
 	}
 
 	/**
-	 * Plays a sound at a volume from 0 to 100 (0 plays nothing).
+	 * Plays a sound at a volume from 0 to 100 (0 plays nothing). When the plan's fanfare is asked for while a goal's
+	 * is still waiting, only the plan's plays.
 	 */
-	void play(String sound, int volume)
+	synchronized void play(String sound, int volume)
 	{
 		if (volume <= 0)
 		{
 			return;
 		}
-		executor.execute(() -> start(sound, volume));
+		if (pending == null || PLAN.equals(sound))
+		{
+			pending = sound;
+			pendingVolume = volume;
+		}
+		if (task == null)
+		{
+			task = executor.schedule(this::playPending, WAIT_MILLIS, TimeUnit.MILLISECONDS);
+		}
 	}
 
 	/**
-	 * Stops a sound that is still playing (when the plugin stops).
+	 * Drops a sound that has not started yet (when the plugin stops). A sound already playing is short and ends by
+	 * itself.
 	 */
-	void stop()
+	synchronized void stop()
 	{
-		executor.execute(this::stopPlaying);
+		if (task != null)
+		{
+			task.cancel(false);
+			task = null;
+		}
+		pending = null;
 	}
 
-	private synchronized void start(String sound, int volume)
+	/**
+	 * The sound waiting to play, or null; for the tests.
+	 */
+	synchronized String pending()
 	{
-		stopPlaying();
-		try (InputStream resource = CelebrationSound.class.getResourceAsStream(sound))
+		return pending;
+	}
+
+	private void playPending()
+	{
+		String sound;
+		int volume;
+		synchronized (this)
 		{
-			if (resource == null)
-			{
-				log.warn("Sound {} is missing", sound);
-				return;
-			}
-			try (AudioInputStream audio = AudioSystem.getAudioInputStream(new BufferedInputStream(resource)))
-			{
-				Clip clip = AudioSystem.getClip();
-				clip.open(audio);
-				setVolume(clip, volume);
-				clip.addLineListener(event ->
-				{
-					if (event.getType() == LineEvent.Type.STOP)
-					{
-						clip.close();
-					}
-				});
-				playing = clip;
-				clip.start();
-			}
+			sound = pending;
+			volume = pendingVolume;
+			pending = null;
+			task = null;
+		}
+		if (sound == null)
+		{
+			return;
+		}
+		try
+		{
+			audioPlayer.play(CelebrationSound.class, sound, gain(volume));
 		}
 		catch (IOException | UnsupportedAudioFileException | LineUnavailableException | RuntimeException e)
 		{
 			// No sound device, or it is busy: no sound, nothing else goes wrong
 			log.debug("Could not play {}", sound, e);
-		}
-	}
-
-	private synchronized void stopPlaying()
-	{
-		if (playing != null)
-		{
-			playing.stop();
-			playing.close();
-			playing = null;
 		}
 	}
 
@@ -104,14 +113,5 @@ final class CelebrationSound
 	{
 		int clamped = Math.max(1, Math.min(100, volume));
 		return (float) (20 * Math.log10(clamped / 100.0));
-	}
-
-	private static void setVolume(Clip clip, int volume)
-	{
-		if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN))
-		{
-			FloatControl control = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-			control.setValue(Math.max(control.getMinimum(), Math.min(control.getMaximum(), gain(volume))));
-		}
 	}
 }

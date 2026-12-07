@@ -24,6 +24,7 @@ import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.WidgetUtil;
+import net.runelite.client.audio.AudioPlayer;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -104,6 +105,9 @@ public class ProgressionPlannerPlugin extends Plugin
 	@Inject
 	private ScheduledExecutorService executor;
 
+	@Inject
+	private AudioPlayer audioPlayer;
+
 
 	// XP of every skill and its XP Tracker style session; not saved
 	private final Map<Skill, Integer> skillXp = new ConcurrentHashMap<>();
@@ -160,7 +164,7 @@ public class ProgressionPlannerPlugin extends Plugin
 				panel.planFor(item, progress);
 			}
 		});
-		sound = new CelebrationSound(executor);
+		sound = new CelebrationSound(audioPlayer, executor);
 		wom = new WomController(okHttpClient, gson, clientThread, config::wiseOldMan, this::refreshPanel);
 
 		store.migrate();
