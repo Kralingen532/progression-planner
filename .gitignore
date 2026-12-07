@@ -1,0 +1,14 @@
+.gradle
+build
+out/
+*.tmp
+.idea/
+*.iml
+.vscode/
+.project
+.settings/
+.classpath
+nbactions.xml
+nb-configuration.xml
+nbproject/
+*.class

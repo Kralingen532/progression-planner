@@ -1,0 +1,491 @@
+package com.progressionplanner;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import net.runelite.api.Experience;
+import net.runelite.api.Skill;
+
+/**
+ * The goals of the current account. They all come from the plan ("New plan"): there is always one active goal and
+ * one AFK goal, the next step of the plan for each training method, as long as there are steps left. Tracks their
+ * XP and lets you swap a goal with an upcoming one. When every goal of the plan is reached, the plan is complete.
+ * (XP per hour is tracked per skill in SkillSession, like RuneLite's XP Tracker.)
+ * Has no Swing or RuneLite client code, so it can be tested on its own.
+ *
+ * Only call it from the client thread; the panel gets a copy of the goals through fill().
+ */
+final class GoalEngine
+{
+	static final int HISTORY_LIMIT = 300;
+	// "Never pause": long enough, while leaving room to add it to a time without overflowing
+	static final long NEVER_PAUSE = 100L * 365 * 24 * 3_600_000L;
+
+	private final DataStore store;
+	// Owned by the plugin, read here
+	private final Map<Skill, Integer> skillXp;
+
+	private final List<Goal> goals = new CopyOnWriteArrayList<>();
+	// Told about every reached goal, and with null when the whole plan is done
+	private Consumer<Goal> onReached = goal ->
+	{
+	};
+	private volatile Plan plan;
+	private volatile boolean synced;
+	private volatile boolean dirty;
+	// Only the XP of open goals changed: saved when logging out or stopping, not every minute (the XP is read again
+	// from the game at every login anyway)
+	private volatile boolean xpDirty;
+
+	GoalEngine(DataStore store, Map<Skill, Integer> skillXp)
+	{
+		this.store = store;
+		this.skillXp = skillXp;
+	}
+
+	// ------------------------------------------------------------------ loading and saving
+
+	/**
+	 * Loads the plan and goals of the current account.
+	 */
+	void load()
+	{
+		plan = store.loadPlan();
+		goals.clear();
+		goals.addAll(store.loadGoals());
+		// Goals of older versions (other goal types, skipped or deferred goals) are read as null and dropped, and so
+		// are goals with XP no skill can have (a damaged save): the panel could not show them
+		dirty = goals.removeIf(goal -> goal.status == null || goal.type != Goal.Type.SKILL || goal.skill == null
+			|| !possibleXp(goal.startXp) || !possibleXp(goal.currentXp) || !possibleXp(goal.targetXp)
+			|| goal.startXp > goal.targetXp);
+	}
+
+	void save()
+	{
+		store.saveGoals(goals);
+		store.savePlan(plan);
+		dirty = false;
+		xpDirty = false;
+	}
+
+	/**
+	 * Saves when a goal or the plan changed (called regularly while playing).
+	 */
+	void saveIfDirty()
+	{
+		if (dirty)
+		{
+			save();
+		}
+	}
+
+	/**
+	 * Saves when anything changed, also only the XP of open goals (when logging out, switching account or stopping).
+	 */
+	void flush()
+	{
+		if (dirty || xpDirty)
+		{
+			save();
+		}
+	}
+
+	void clear()
+	{
+		plan = null;
+		goals.clear();
+		synced = false;
+	}
+
+	/**
+	 * Called for every goal reached, and with null when every goal of the plan is reached.
+	 */
+	void setOnReached(Consumer<Goal> onReached)
+	{
+		this.onReached = onReached;
+	}
+
+	/**
+	 * False until all skill XP has been read after logging in. No goals are made before that.
+	 */
+	void setSynced(boolean synced)
+	{
+		this.synced = synced;
+	}
+
+	/**
+	 * Copies the goals and the plan into the panel's data. The plan copy also holds what is left of the open goals
+	 * at the front of its queue, so "Save current plan" and "Copy code" keep every level still to train.
+	 */
+	void fill(PanelData data)
+	{
+		for (Goal goal : goals)
+		{
+			data.goals.add(goal.copy());
+		}
+		Plan current = plan;
+		data.plan = current == null ? null : snapshot(current);
+		if (current != null)
+		{
+			data.planComplete = current.complete();
+			for (int i = 0; i < current.queue.size(); i++)
+			{
+				Plan.Step copy = current.queue.get(i).copy();
+				copy.position = i;
+				data.upcoming.add(copy);
+			}
+		}
+	}
+
+	Plan plan()
+	{
+		return plan;
+	}
+
+	/**
+	 * A copy of the plan with what is left of each open goal put back at the front of the queue.
+	 */
+	private Plan snapshot(Plan current)
+	{
+		Plan copy = current.copy();
+		int index = 0;
+		for (String method : Plan.METHODS)
+		{
+			Goal open = active(method);
+			if (open == null || open.skill == null)
+			{
+				continue;
+			}
+			int from = Experience.getLevelForXp(open.currentXp);
+			int to = Experience.getLevelForXp(open.targetXp);
+			if (from < to)
+			{
+				copy.queue.add(index++, new Plan.Step(open.skill.name(), from, to, open.method));
+			}
+		}
+		return copy;
+	}
+
+	List<Goal> active()
+	{
+		List<Goal> result = new ArrayList<>();
+		for (Goal goal : goals)
+		{
+			if (goal.status == Goal.Status.CURRENT)
+			{
+				result.add(goal);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The open goal of a training method, or null.
+	 */
+	Goal active(String method)
+	{
+		for (Goal goal : active())
+		{
+			if (method.equals(goal.method))
+			{
+				return goal;
+			}
+		}
+		return null;
+	}
+
+	// ------------------------------------------------------------------ the plan
+
+	/**
+	 * Sets a new plan (or with null, none). Open goals of the old plan are dropped, and the first active and AFK
+	 * goal of the new plan start right away.
+	 */
+	void setPlan(Plan newPlan)
+	{
+		plan = newPlan;
+		goals.removeIf(Goal::isOpen);
+		dirty = true;
+		fillSlots();
+		save();
+	}
+
+	/**
+	 * Gives the plan another name (null or empty: no name).
+	 */
+	void renamePlan(String name)
+	{
+		if (plan != null)
+		{
+			plan.name = name == null || name.isBlank() ? null : DataStore.cleanName(name);
+			dirty = true;
+			save();
+		}
+	}
+
+	/**
+	 * Keeps one active and one AFK goal open, each the next step of its queue. A method whose queue is empty gets no
+	 * goal. When there are no open goals and no steps left, the plan is complete. Without a plan (or with a complete
+	 * one) there are no open goals.
+	 */
+	void fillSlots()
+	{
+		if (!synced)
+		{
+			return;
+		}
+		Plan current = plan;
+		boolean changed = false;
+
+		for (Goal goal : goals)
+		{
+			boolean fits = current != null && !current.complete() && goal.skill != null && goal.method != null;
+			if (goal.isOpen() && !fits)
+			{
+				goals.remove(goal);
+				changed = true;
+			}
+		}
+
+		if (current != null && !current.complete())
+		{
+			for (String method : Plan.METHODS)
+			{
+				if (active(method) == null)
+				{
+					Plan.Step step = current.take(method, skillXp);
+					if (step != null)
+					{
+						Goal goal = goalFor(step);
+						goals.add(goal);
+						changed = true;
+					}
+				}
+			}
+			if (active().isEmpty() && current.queue.isEmpty())
+			{
+				current.completedAt = System.currentTimeMillis();
+				onReached.accept(null);
+				changed = true;
+			}
+		}
+
+		if (changed)
+		{
+			dirty = true;
+			trimHistory();
+			save();
+		}
+	}
+
+	private Goal goalFor(Plan.Step step)
+	{
+		Skill skill = step.skill();
+		int xp = skillXp.getOrDefault(skill, Experience.getXpForLevel(step.from));
+		Goal goal = new Goal();
+		goal.type = Goal.Type.SKILL;
+		goal.status = Goal.Status.CURRENT;
+		goal.skill = skill;
+		goal.method = step.method;
+		goal.createdAt = System.currentTimeMillis();
+		goal.startXp = xp;
+		goal.currentXp = xp;
+		goal.targetXp = Experience.getXpForLevel(step.to);
+		goal.title = goal.describe();
+		return goal;
+	}
+
+	/**
+	 * Moves an upcoming goal to the place of another one, after dragging it. The goals are looked up here, not taken
+	 * by their place: the queue may have changed since the panel showed them (a goal reached meanwhile).
+	 */
+	void moveStep(Plan.Step moved, Plan.Step onto)
+	{
+		Plan current = plan;
+		int from = current == null ? -1 : current.indexOf(moved);
+		int to = current == null ? -1 : current.indexOf(onto);
+		if (from >= 0 && to >= 0)
+		{
+			current.move(from, to);
+			dirty = true;
+			save();
+		}
+	}
+
+	// ------------------------------------------------------------------ progress
+
+	/**
+	 * Called once after logging in, when skillXp holds the XP of every skill.
+	 */
+	void syncAll()
+	{
+		synced = true;
+		for (Skill skill : Skill.values())
+		{
+			Integer xp = skillXp.get(skill);
+			if (skill != Skill.OVERALL && xp != null)
+			{
+				updateXp(skill, xp);
+			}
+		}
+		fillSlots();
+		save();
+	}
+
+	/**
+	 * New XP for a skill: updates its open goal and starts the next goal when it is reached.
+	 */
+	void onXp(Skill skill, int xp)
+	{
+		// Before syncAll the goals may still be those of the account logged in before (the account's own goals are
+		// loaded when RuneLite knows which account it is): XP must not touch them. syncAll reads every skill anyway.
+		if (synced && updateXp(skill, xp))
+		{
+			fillSlots();
+			save();
+		}
+	}
+
+	private boolean updateXp(Skill skill, int xp)
+	{
+		boolean completedAny = false;
+		for (Goal goal : goals)
+		{
+			if (!goal.isOpen() || goal.skill != skill)
+			{
+				continue;
+			}
+			if (goal.currentXp != xp)
+			{
+				goal.currentXp = xp;
+				xpDirty = true;
+			}
+			if (xp >= goal.targetXp)
+			{
+				goal.status = Goal.Status.COMPLETED;
+				goal.completed = true;
+				goal.completedAt = System.currentTimeMillis();
+				dirty = true;
+				completedAny = true;
+				onReached.accept(goal);
+			}
+		}
+		return completedAny;
+	}
+
+	// ------------------------------------------------------------------ replace
+
+	/**
+	 * Swaps an open goal with an upcoming goal of the same method: the upcoming goal
+	 * starts now, and what is left of the open goal takes its place in the queue.
+	 */
+	void replaceWith(String id, Plan.Step wanted)
+	{
+		Goal goal = findById(id);
+		Plan current = plan;
+		// Looked up here, not taken by its place: the queue may have changed since the panel showed it
+		int position = current == null || wanted == null ? -1 : current.indexOf(wanted);
+		if (goal == null || !goal.isOpen() || position < 0)
+		{
+			return;
+		}
+		Plan.Step chosen = current.queue.get(position);
+		if (!chosen.method.equals(goal.method))
+		{
+			return;
+		}
+		goals.remove(goal);
+		int level = Experience.getLevelForXp(goal.currentXp);
+		int to = Experience.getLevelForXp(goal.targetXp);
+		if (level < to)
+		{
+			current.queue.set(position, new Plan.Step(goal.skill.name(), level, to, goal.method));
+		}
+		else
+		{
+			current.queue.remove(position);
+		}
+		Goal started = goalFor(chosen);
+		goals.add(started);
+		dirty = true;
+		// The chosen goal may already be reached (levels gained since the plan was made): complete it now, not at the
+		// next XP drop of that skill
+		if (updateXp(started.skill, started.currentXp))
+		{
+			fillSlots();
+		}
+		save();
+	}
+
+	/**
+	 * Deletes a goal for good (from the history).
+	 */
+	void remove(String id)
+	{
+		Goal goal = findById(id);
+		if (goal != null && !goal.isOpen())
+		{
+			goals.remove(goal);
+			dirty = true;
+			save();
+		}
+	}
+
+	void clearHistory()
+	{
+		goals.removeIf(goal -> goal.status == Goal.Status.COMPLETED);
+		save();
+	}
+
+	// ------------------------------------------------------------------ helpers
+
+	static final int MAX_XP = 200_000_000;
+
+	private static boolean possibleXp(int xp)
+	{
+		return xp >= 0 && xp <= MAX_XP;
+	}
+
+	/**
+	 * Time without XP before a skill's tracker pauses; "0 minutes" in the settings means never.
+	 */
+	static long pauseMillis(int minutes)
+	{
+		return minutes <= 0 ? NEVER_PAUSE : minutes * 60_000L;
+	}
+
+	private void trimHistory()
+	{
+		List<Goal> history = new ArrayList<>();
+		for (Goal goal : goals)
+		{
+			if (goal.status == Goal.Status.COMPLETED)
+			{
+				history.add(goal);
+			}
+		}
+		if (history.size() <= HISTORY_LIMIT)
+		{
+			return;
+		}
+		history.sort(Comparator.comparingLong(goal -> goal.completedAt));
+		for (int i = 0; i < history.size() - HISTORY_LIMIT; i++)
+		{
+			goals.remove(history.get(i));
+		}
+	}
+
+	private Goal findById(String id)
+	{
+		for (Goal goal : goals)
+		{
+			if (goal.id.equals(id))
+			{
+				return goal;
+			}
+		}
+		return null;
+	}
+}

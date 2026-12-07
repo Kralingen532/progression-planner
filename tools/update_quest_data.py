@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""
+Updates src/main/java/com/progressionplanner/RequirementData.java with the newest quest and diary requirements.
+
+Run it from the plugin's folder when new quests have come out (after RuneLite itself knows them):
+
+    python3 tools/update_quest_data.py
+
+It downloads the Quest Helper plugin (github.com/Zoinkwiz/quest-helper, BSD 2-Clause) into a temporary folder,
+reads every quest's, miniquest's and achievement diary's skill requirements and prerequisite quests from it, and
+writes RequirementData.java again. The release order of the quests already in the list is kept; new quests are
+added at the end, because new quests are the newest. It then prints what changed. Check the changes, then run
+./gradlew build.
+
+Needs Python 3 and git, and an internet connection.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TARGET = os.path.join(HERE, '..', 'src', 'main', 'java', 'com', 'progressionplanner', 'RequirementData.java')
+REPO = 'https://github.com/Zoinkwiz/quest-helper'
+
+# Known gaps and fixes in Quest Helper's data: (key -> changes). Keep these when updating.
+EXTRA_SKILLS = {'LUMBRIDGE_EASY': {'AGILITY': (10, True)}}
+NOT_MINIQUEST = {'DADDYS_HOME'}
+
+SKILL = r'new SkillRequirement\(\s*Skill\.([A-Z]+)\s*,\s*(\d+)\s*(?:,\s*(true|false))?'
+QUEST = r'new QuestRequirement\(\s*QuestHelperQuest\.([A-Z0-9_]+)\s*,\s*QuestState\.([A-Z_]+)'
+PREREQ_STATES = ('FINISHED', 'IN_PROGRESS', 'STARTED')
+
+
+def closing(text, start, open_char, close_char):
+	depth = 0
+	for i in range(start, len(text)):
+		if text[i] == open_char:
+			depth += 1
+		elif text[i] == close_char:
+			depth -= 1
+			if depth == 0:
+				return i
+	return len(text) - 1
+
+
+def method_body(source, name):
+	i = source.find(name + '()')
+	if i < 0:
+		return None
+	j = source.find('{', i)
+	return source[j:closing(source, j, '{', '}') + 1]
+
+
+def without_or(text):
+	"""Leaves out 'this OR that' requirements: either one is enough, so neither is a hard requirement."""
+	while True:
+		m = re.search(r'new (?:ComplexRequirement|Conditions)\(\s*LogicType\.OR', text)
+		if not m:
+			return text
+		end = closing(text, text.index('(', m.start()), '(', ')')
+		text = text[:m.start()] + 'null' + text[end + 1:]
+
+
+def account_branch(text, ironman):
+	"""Keeps the ironman or the normal branch of 'if (...ironman...) { } else { }'."""
+	while True:
+		m = re.search(r'if\s*\(([^{;]*?ronman[^{;]*?)\)\s*\{', text)
+		if not m:
+			return text
+		b1 = m.end() - 1
+		e1 = closing(text, b1, '{', '}')
+		if_block = text[b1 + 1:e1]
+		else_block = ''
+		end = e1 + 1
+		em = re.match(r'\s*else\s*\{', text[e1 + 1:])
+		if em:
+			b2 = e1 + 1 + em.end() - 1
+			e2 = closing(text, b2, '{', '}')
+			else_block = text[b2 + 1:e2]
+			end = e2 + 1
+		keep_if = (not ironman) if '!' in m.group(1) else ironman
+		text = text[:m.start()] + (if_block if keep_if else else_block) + text[end:]
+
+
+def extract(body, source):
+	skills = {}
+	quests = []
+
+	def add(skill, level, boost):
+		level = int(level)
+		if skill not in skills or skills[skill][0] < level:
+			skills[skill] = (level, boost == 'true')
+
+	for s, l, b in re.findall(SKILL, body):
+		add(s, l, b)
+	for q, state in re.findall(QUEST, body):
+		if state in PREREQ_STATES:
+			quests.append(q)
+	for ident in re.findall(r'(?:\.add\(|,\s*|asList\(\s*)([a-z]\w*)\s*(?=[,)])', body):
+		m = re.search(r'\b' + ident + r'\s*=\s*(new (?:SkillRequirement|QuestRequirement)\([^;]*);', source)
+		if m:
+			for s, l, b in re.findall(SKILL, m.group(1)):
+				add(s, l, b)
+			for q, state in re.findall(QUEST, m.group(1)):
+				if state in PREREQ_STATES:
+					quests.append(q)
+	return skills, quests
+
+
+def read_quest_helper(root):
+	base = os.path.join(root, 'src', 'main', 'java', 'com', 'questhelper')
+	enum = open(os.path.join(base, 'questinfo', 'QuestHelperQuest.java')).read()
+	varbits = open(os.path.join(base, 'questinfo', 'QuestVarbits.java')).read()
+	files = {}
+	for folder, _, names in os.walk(os.path.join(base, 'helpers')):
+		for name in names:
+			if name.endswith('.java'):
+				files.setdefault(name[:-5], os.path.join(folder, name))
+
+	entries = {}
+	for m in re.finditer(r'^\t([A-Z0-9_]+)\(new (\w+)\(\),\s*(Quest\.([A-Z0-9_]+)(?:\.getId\(\))?|"([^"]+)")'
+		r'([^;]*?)QuestDetails\.Type\.([A-Z_0-9]+)', enum, re.M | re.S):
+		name, cls, _, quest, display, rest, kind = m.groups()
+		if kind == 'ACHIEVEMENT_DIARY':
+			key = name
+		elif kind in ('F2P', 'P2P', 'MINIQUEST') and quest:
+			key = quest
+		else:
+			continue
+		skills, iron, quests = {}, {}, []
+		path = files.get(cls)
+		source = open(path).read() if path else ''
+		body = method_body(source, 'getGeneralRequirements') if source else None
+		if body:
+			for call in re.findall(r'\b(\w+)\(\);', body):
+				extra = method_body(source, 'void ' + call)
+				if extra:
+					body += extra
+			skills, quests = extract(without_or(account_branch(body, False)), source)
+			iron, iron_quests = extract(without_or(account_branch(body, True)), source)
+			quests += iron_quests
+		varbit = None
+		vm = re.search(r'QuestVarbits\.(\w+)', rest)
+		if vm and kind == 'ACHIEVEMENT_DIARY':
+			idm = re.search(vm.group(1) + r'\(VarbitID\.(\w+)\)', varbits)
+			varbit = idm.group(1) if idm else None
+		entries[name] = dict(key=key, kind=kind, display=display, varbit=varbit, skills=skills, iron=iron,
+			quests=quests)
+
+	# Quests split into parts (Recipe for Disaster) become one item; prerequisites become item keys
+	keys = {name: e['key'] for name, e in entries.items()}
+	items = {}
+	for name, e in entries.items():
+		item = items.setdefault(e['key'], dict(kind=e['kind'], display=e['display'], varbit=e['varbit'],
+			skills={}, iron={}, prereqs=set()))
+		for field in ('skills', 'iron'):
+			for s, (level, boost) in e[field].items():
+				if s not in item[field] or item[field][s][0] < level:
+					item[field][s] = (level, boost)
+		for q in e['quests']:
+			if q in keys and keys[q] != e['key']:
+				item['prereqs'].add(keys[q])
+	for key, extra in EXTRA_SKILLS.items():
+		if key in items:
+			for field in ('skills', 'iron'):
+				for s, value in extra.items():
+					items[key][field].setdefault(s, value)
+	return items
+
+
+def skill_text(skills):
+	return ' '.join('%s:%d%s' % (s, l, 'b' if b else '') for s, (l, b) in sorted(skills.items()))
+
+
+def old_data(text):
+	order = re.findall(r'"([A-Z0-9_]+)"', text[text.find('RELEASE_ORDER'):])
+	lines = {}
+	for m in re.finditer(r'^\t\t(?:quest\(Quest\.([A-Z0-9_]+)|diary\("([^"]+)").*$', text, re.M):
+		lines[m.group(1) or m.group(2)] = m.group(0).strip().rstrip(',')
+	return order, lines
+
+
+def main():
+	if not os.path.exists(TARGET):
+		sys.exit('Run this from the plugin folder: RequirementData.java not found at ' + TARGET)
+	old_text = open(TARGET).read()
+	order, old_lines = old_data(old_text)
+
+	with tempfile.TemporaryDirectory() as tmp:
+		print('Downloading Quest Helper...')
+		subprocess.run(['git', 'clone', '-q', '--depth', '1', REPO, tmp + '/qh'], check=True)
+		items = read_quest_helper(tmp + '/qh')
+
+	quests = sorted(k for k, v in items.items() if v['kind'] != 'ACHIEVEMENT_DIARY')
+	diaries = [k for k, v in items.items() if v['kind'] == 'ACHIEVEMENT_DIARY']
+	lines = []
+	for key in quests:
+		v = items[key]
+		iron = '' if v['iron'] == v['skills'] else skill_text(v['iron'])
+		miniquest = v['kind'] == 'MINIQUEST' and key not in NOT_MINIQUEST
+		lines.append('quest(Quest.%s, %s, %s, "%s", "%s", "%s")' % (key, 'false' if v['kind'] == 'F2P' else 'true',
+			'true' if miniquest else 'false', skill_text(v['skills']), iron, ' '.join(sorted(v['prereqs']))))
+	for key in diaries:
+		v = items[key]
+		iron = '' if v['iron'] == v['skills'] else skill_text(v['iron'])
+		lines.append('diary("%s", VarbitID.%s, "%s", "%s", "%s")' % (v['display'], v['varbit'],
+			skill_text(v['skills']), iron, ' '.join(sorted(v['prereqs']))))
+
+	# New quests (not miniquests) go at the end of the release order
+	new_order = [k for k in order if k in items]
+	for key in quests:
+		if key not in new_order and items[key]['kind'] != 'MINIQUEST':
+			new_order.append(key)
+
+	order_lines = []
+	current = '\t\t'
+	for key in new_order:
+		piece = '"%s", ' % key
+		if len((current + piece).replace('\t', '    ')) > 118:
+			order_lines.append(current.rstrip())
+			current = '\t\t'
+		current += piece
+	order_lines.append(current.rstrip().rstrip(','))
+
+	start = old_text.index('	static final List<Requirements.Item> ITEMS = List.of(')
+	end = old_text.index('	private static Requirements.Item quest(')
+	new_text = (old_text[:start]
+		+ '	static final List<Requirements.Item> ITEMS = List.of(\n'
+		+ ',\n'.join('\t\t' + line for line in lines) + ');\n\n'
+		+ '	/**\n	 * Quests in the order they came out (the OSRS Wiki\'s quest numbers), for the list in '
+		+ '"Quests" and "Diaries".\n	 */\n'
+		+ '	static final List<String> RELEASE_ORDER = List.of(\n' + '\n'.join(order_lines) + ');\n\n'
+		+ old_text[end:])
+	open(TARGET, 'w').write(new_text)
+
+	_, new_lines = old_data(new_text)
+	added = [k for k in new_lines if k not in old_lines]
+	removed = [k for k in old_lines if k not in new_lines]
+	changed = [k for k in new_lines if k in old_lines and new_lines[k] != old_lines[k]]
+	print('Quests and diaries: %d (%d new, %d changed, %d removed)' % (len(new_lines), len(added), len(changed),
+		len(removed)))
+	for title, keys in (('New', added), ('Changed', changed), ('Removed', removed)):
+		for key in keys:
+			print('  %s: %s' % (title, key))
+	if added:
+		print('New quests were added at the end of the release order. Check their place on the wiki\'s list.')
+	print('Done. Now run: ./gradlew build')
+
+
+if __name__ == '__main__':
+	main()

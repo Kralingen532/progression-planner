@@ -1,0 +1,804 @@
+package com.progressionplanner;
+
+import com.google.gson.Gson;
+import com.google.inject.Provides;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Consumer;
+import javax.inject.Inject;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.Experience;
+import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
+import net.runelite.api.Skill;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GameTick;
+import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.events.StatChanged;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.widgets.WidgetUtil;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ClientShutdown;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.RuneScapeProfileChanged;
+import net.runelite.client.game.SkillIconManager;
+import net.runelite.client.plugins.Plugin;
+import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.ImageUtil;
+import okhttp3.OkHttpClient;
+
+/**
+ * The plugin itself: listens to RuneLite events and passes them on.
+ * - DataStore saves and loads everything
+ * - GoalEngine keeps the active goals of your plan filled and tracks their XP and rate
+ * - Plan cuts the levels you want into small goals, one active and one AFK goal at a time
+ * - WomController and WiseOldMan load the data for the WOM tab
+ *
+ * Goals are only changed on the client thread. Clicks in the panel are passed on with clientThread.invokeLater,
+ * so a click and an XP drop can never change the goals at the same time.
+ */
+@Slf4j
+@PluginDescriptor(
+	name = "Progression Planner",
+	description = "Turn big skilling plans into small, trackable goals",
+	tags = {"goals", "goal", "planner", "xp", "skilling", "leveling", "tracker", "progress", "quests", "diaries"}
+)
+public class ProgressionPlannerPlugin extends Plugin
+{
+	static final String DISPLAY_NAME = "Progression Planner";
+
+	// Never rename this: all saved goals and settings are stored under this group
+	// The plugin started as "Goal Ladder": the saved settings and goals stay under this name
+	static final String CONFIG_GROUP = "goalladder";
+
+	// Goals, the XP tracker counts and the remembered XP rates are saved about every 30 seconds while playing (only
+	// when something changed), and always when logging out, when the plugin stops and when RuneLite is closed
+	private static final int SAVE_TICKS = 50;
+	private static final String WOM_KEY = "wiseOldMan";
+
+	@Inject
+	private Client client;
+
+	@Inject
+	private ClientThread clientThread;
+
+	@Inject
+	private ClientToolbar clientToolbar;
+
+	@Inject
+	private ConfigManager configManager;
+
+	@Inject
+	private ProgressionPlannerConfig config;
+
+	@Inject
+	private OverlayManager overlayManager;
+
+	@Inject
+	private GoalOverlay overlay;
+
+	@Inject
+	private CompletionPopup popup;
+
+	@Inject
+	private SkillIconManager skillIconManager;
+
+	@Inject
+	private Gson gson;
+
+	@Inject
+	private OkHttpClient okHttpClient;
+
+	@Inject
+	private ScheduledExecutorService executor;
+
+
+	// XP of every skill and its XP Tracker style session; not saved
+	private final Map<Skill, Integer> skillXp = new ConcurrentHashMap<>();
+	// Which quests and diaries are done, and the "Plan levels" menu option
+	private QuestProgress questProgress;
+	private final Map<Skill, SkillSession> sessions = new ConcurrentHashMap<>();
+	// What the last save of the XP tracker counts wrote, so an unchanged save is skipped
+	private String savedSessions;
+	// Usual XP per hour per skill, remembered between sessions, and what of each session it has counted so far
+	private final RateMemory rates = new RateMemory();
+	private final Map<Skill, long[]> counted = new ConcurrentHashMap<>();
+	// Skills whose goal is on the game screen ("Add to canvas"); not saved, so after logging out it is off again
+	private final Set<Skill> canvasSkills = ConcurrentHashMap.newKeySet();
+	// Copy of the goals on the game screen for the overlay, replaced whenever the panel is refreshed
+	private volatile List<Goal> overlayGoals = List.of();
+
+	private DataStore store;
+	private GoalEngine goals;
+	private ProgressionPlannerPanel panel;
+	private CelebrationSound sound;
+	private NavigationButton navButton;
+
+	// The WOM tab: the player's name and the data loaded from Wise Old Man
+	private WomController wom;
+	private volatile boolean historyCollapsed;
+	// The other parts of the Plan tab that are folded away
+	private final Set<String> collapsed = ConcurrentHashMap.newKeySet();
+	// The plan as last copied for the panel (see GoalEngine.fill), for saving it from the panel's thread
+	private volatile Plan planSnapshot;
+
+	private int ticks;
+	private long lastTickMillis;
+	private boolean wasRunning;
+	private volatile boolean pendingSync;
+	private volatile boolean panelDirty;
+
+	@Provides
+	ProgressionPlannerConfig provideConfig(ConfigManager configManager)
+	{
+		return configManager.getConfig(ProgressionPlannerConfig.class);
+	}
+
+	@Override
+	protected void startUp()
+	{
+		store = new DataStore(configManager, gson, CONFIG_GROUP);
+		goals = new GoalEngine(store, skillXp);
+		goals.setOnReached(this::celebrate);
+		questProgress = new QuestProgress(client, clientThread, config, skillXp, (item, progress) ->
+		{
+			if (panel != null)
+			{
+				clientToolbar.openPanel(navButton);
+				panel.planFor(item, progress);
+			}
+		});
+		sound = new CelebrationSound(executor);
+		wom = new WomController(okHttpClient, gson, clientThread, config::wiseOldMan, this::refreshPanel);
+
+		store.migrate();
+		historyCollapsed = store.loadCompletedCollapsed();
+		collapsed.addAll(store.loadCollapsed());
+		goals.load();
+		rates.load(store.loadRates());
+		loadSessions();
+
+		panel = new ProgressionPlannerPanel(this, skillIconManager);
+		navButton = NavigationButton.builder()
+			.tooltip(DISPLAY_NAME)
+			.icon(ImageUtil.loadImageResource(ProgressionPlannerPlugin.class, "panel_icon.png"))
+			.priority(7)
+			.panel(panel)
+			.build();
+		clientToolbar.addNavigation(navButton);
+		overlayManager.add(overlay);
+		overlayManager.add(popup);
+		refreshPanel();
+
+		if (client.getGameState() == GameState.LOGGED_IN)
+		{
+			pendingSync = true;
+		}
+	}
+
+	@Override
+	protected void shutDown()
+	{
+		goals.flush();
+		saveRates();
+		saveSessions();
+		clientToolbar.removeNavigation(navButton);
+		overlayManager.remove(overlay);
+		overlayManager.remove(popup);
+		sound.stop();
+		overlayGoals = List.of();
+		planSnapshot = null;
+		navButton = null;
+		panel = null;
+		goals.clear();
+		rates.load(null);
+		counted.clear();
+		wom.clear();
+		skillXp.clear();
+		sessions.clear();
+		canvasSkills.clear();
+	}
+
+	// ------------------------------------------------------------------ events
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		if (event.getGameState() == GameState.LOGGED_IN)
+		{
+			pendingSync = true;
+		}
+		else if (event.getGameState() == GameState.LOGIN_SCREEN)
+		{
+			if (config.pauseOnLogout())
+			{
+				sessions.values().forEach(session -> session.setLoggedOut(true));
+			}
+			lastTickMillis = 0;
+			// After logging out the overlay is off again
+			canvasSkills.clear();
+			popup.clear();
+			goals.flush();
+			saveRates();
+			saveSessions();
+			skillXp.clear();
+			questProgress.forget();
+			goals.setSynced(false);
+			refreshPanel();
+		}
+	}
+
+	/**
+	 * RuneLite is closing (also while logged in, when there is no logout): save everything once more. RuneLite writes
+	 * its settings to disk after the plugins had their turn. This runs on RuneLite's shutdown thread; a game tick
+	 * saving at the same moment writes the same data, so whichever write comes last is just as good.
+	 */
+	@Subscribe
+	public void onClientShutdown(ClientShutdown event)
+	{
+		goals.flush();
+		saveRates();
+		saveSessions();
+	}
+
+	@Subscribe
+	public void onRuneScapeProfileChanged(RuneScapeProfileChanged event)
+	{
+		// Nothing is saved here: RuneLite already points at the new account, so a save would put the old account's
+		// data in the new one. The old account's data was saved when it logged out.
+		goals.load();
+		rates.load(store.loadRates());
+		counted.clear();
+		// The XP tracker counts of this account (the other account's were saved when it logged out)
+		loadSessions();
+		canvasSkills.clear();
+		goals.setSynced(false);
+		pendingSync = client.getGameState() == GameState.LOGGED_IN;
+		refreshPanel();
+	}
+
+	@Subscribe
+	public void onGameTick(GameTick tick)
+	{
+		ticks++;
+
+		if (pendingSync)
+		{
+			pendingSync = false;
+			syncFromClient();
+			// Which quests and diaries are done, for the Plan levels menu option
+			loadProgress(progress ->
+			{
+			});
+		}
+
+		wom.setPlayer(client.getLocalPlayer() == null ? null : client.getLocalPlayer().getName());
+
+		// XP Tracker style: every skill's time counts per tick, unless it is paused
+		long now = System.currentTimeMillis();
+		if (lastTickMillis > 0)
+		{
+			long delta = now - lastTickMillis;
+			long pause = pauseMillis();
+			sessions.forEach((skill, session) ->
+			{
+				session.tick(delta, now, pause);
+				remember(skill, session);
+			});
+		}
+		lastTickMillis = now;
+
+		if (ticks % SAVE_TICKS == 0)
+		{
+			goals.saveIfDirty();
+			saveSessions();
+			saveRates();
+		}
+
+		// Exactly on the game ticks, like the XP Tracker: while a goal's skill is being trained its rate and time
+		// left change every tick, so the panel is refreshed every tick (it only rebuilds when the text changed), and
+		// once more when the last one pauses, so "Paused" shows up. Otherwise on the tick after something changed.
+		boolean running = anyGoalRunning(now);
+		if (running || wasRunning)
+		{
+			panelDirty = true;
+		}
+		wasRunning = running;
+		if (panelDirty)
+		{
+			panelDirty = false;
+			refreshPanel();
+		}
+	}
+
+	@Subscribe
+	public void onStatChanged(StatChanged event)
+	{
+		Skill skill = event.getSkill();
+		if (skill == Skill.OVERALL)
+		{
+			return;
+		}
+
+		int xp = event.getXp();
+		skillXp.put(skill, xp);
+		session(skill).onXp(xp, System.currentTimeMillis());
+		goals.onXp(skill, xp);
+		panelDirty = true;
+	}
+
+	/**
+	 * Like the XP Tracker: right-click a skill in the skills tab to add its goal to the game screen or remove it.
+	 * Only for skills that have an open goal.
+	 */
+	@Subscribe
+	public void onMenuEntryAdded(MenuEntryAdded event)
+	{
+		if (config.questMenu())
+		{
+			questProgress.addMenuEntries(event);
+		}
+		if (!config.canvasMenu() || WidgetUtil.componentToInterface(event.getActionParam1()) != InterfaceID.STATS
+			|| !event.getOption().startsWith("View"))
+		{
+			return;
+		}
+		String target = event.getTarget().replaceAll("<[^>]*>", "").trim();
+		for (Goal goal : goals.active())
+		{
+			Skill skill = goal.skill;
+			if (skill != null && target.startsWith(skill.getName()))
+			{
+				client.createMenuEntry(-1)
+					.setOption(onCanvas(skill) ? "Remove from canvas" : "Add to canvas")
+					.setTarget(event.getTarget())
+					.setType(MenuAction.RUNELITE)
+					.onClick(entry -> toggleCanvas(skill));
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Adds a skill's goal to the game screen, or removes it.
+	 */
+	void toggleCanvas(Skill skill)
+	{
+		if (!canvasSkills.remove(skill))
+		{
+			canvasSkills.add(skill);
+		}
+		refreshPanel();
+	}
+
+	boolean onCanvas(Skill skill)
+	{
+		return skill != null && canvasSkills.contains(skill);
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		// The plugin's own saved data (goals, plan, rates) is in the same group: saving it needs no panel refresh
+		if (!CONFIG_GROUP.equals(event.getGroup()) || DataStore.isDataKey(event.getKey()))
+		{
+			return;
+		}
+
+		if (WOM_KEY.equals(event.getKey()))
+		{
+			wom.enabledChanged();
+		}
+		refreshPanel();
+	}
+
+	// ------------------------------------------------------------------ actions from the panel: goals
+
+	/**
+	 * Swaps an open goal with an upcoming goal.
+	 */
+	void replaceGoal(String id, Plan.Step step)
+	{
+		onClientThread(() -> goals.replaceWith(id, step));
+	}
+
+	void removeGoal(String id)
+	{
+		onClientThread(() -> goals.remove(id));
+	}
+
+	/**
+	 * Deletes the plan and its open goals; completed goals stay.
+	 */
+	void clearPlan()
+	{
+		onClientThread(() -> goals.setPlan(null));
+	}
+
+	void clearHistory()
+	{
+		onClientThread(goals::clearHistory);
+	}
+
+	void setHistoryCollapsed(boolean collapsed)
+	{
+		historyCollapsed = collapsed;
+		store.saveCompletedCollapsed(collapsed);
+		refreshPanel();
+	}
+
+	/**
+	 * Folds a part of the Plan tab away, or opens it again ("progress", "skills" or "upcoming").
+	 */
+	void setCollapsed(String part, boolean fold)
+	{
+		if (fold)
+		{
+			collapsed.add(part);
+		}
+		else
+		{
+			collapsed.remove(part);
+		}
+		store.saveCollapsed(collapsed);
+		refreshPanel();
+	}
+
+	long pauseMillis()
+	{
+		return GoalEngine.pauseMillis(config.pauseMinutes());
+	}
+
+	/**
+	 * Pauses or resumes the XP tracking of a skill by hand.
+	 */
+	void setSkillPaused(Skill skill, boolean paused)
+	{
+		SkillSession session = session(skill);
+		if (paused)
+		{
+			session.pause();
+		}
+		else
+		{
+			session.resume(System.currentTimeMillis());
+		}
+		refreshPanel();
+	}
+
+	/**
+	 * Starts the XP per hour of a skill over, like the XP Tracker's reset.
+	 */
+	void resetSkillRate(Skill skill)
+	{
+		session(skill).reset();
+		refreshPanel();
+	}
+
+	SkillSession session(Skill skill)
+	{
+		return sessions.computeIfAbsent(skill, s -> new SkillSession());
+	}
+
+	private boolean anyGoalRunning(long now)
+	{
+		long pause = pauseMillis();
+		for (Goal goal : goals.active())
+		{
+			if (goal.skill != null && !session(goal.skill).paused(now, pause))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Makes a new plan from the "New plan" window: level and training method per skill. Without any level above
+	 * your current ones there is no plan (and so no goals).
+	 */
+	void setPlan(Map<Skill, Integer> targets, Map<Skill, String> methods, String name)
+	{
+		onClientThread(() -> goals.setPlan(named(Plan.of(targets, methods, skillXp, maxStep(), config.strategy(),
+			new Random(), System.currentTimeMillis()), name)));
+	}
+
+	/**
+	 * Gives the current plan another name (shown at the top of the Plan tab).
+	 */
+	void renamePlan(String name)
+	{
+		onClientThread(() -> goals.renamePlan(name));
+	}
+
+	private int maxStep()
+	{
+		return config.goalSize() == ProgressionPlannerConfig.GoalSize.SMART ? 0 : config.maxStep();
+	}
+
+	private static Plan named(Plan plan, String name)
+	{
+		if (plan != null)
+		{
+			plan.name = name == null || name.isBlank() ? null : DataStore.cleanName(name);
+		}
+		return plan;
+	}
+
+	/**
+	 * Reads which quests and diaries are done and hands the result to the Swing thread (see QuestProgress).
+	 */
+	void loadProgress(Consumer<Requirements.Progress> then)
+	{
+		questProgress.load(then);
+	}
+
+	// ------------------------------------------------------------------ saved plans
+
+	List<DataStore.SavedPlan> savedPlans()
+	{
+		return store == null ? List.of() : store.loadSavedPlans();
+	}
+
+	/**
+	 * Saves a copy of the current plan under a name (replacing a saved plan with the same name). False without a
+	 * plan.
+	 */
+	boolean saveCurrentPlan(String name)
+	{
+		// The copy made for the panel: with what is left of the open goals, and safe to read on this thread
+		Plan current = planSnapshot;
+		return current != null && addSavedPlan(name, current);
+	}
+
+	/**
+	 * Saves a copy of a plan under a name, replacing a saved plan with the same name.
+	 */
+	boolean addSavedPlan(String name, Plan plan)
+	{
+		return store.putSavedPlan(name, plan);
+	}
+
+	void deleteSavedPlan(String name)
+	{
+		store.deleteSavedPlan(name);
+	}
+
+	/**
+	 * Makes a saved plan the current plan: its first goals start, levels you already have are skipped.
+	 */
+	void useSavedPlan(DataStore.SavedPlan entry)
+	{
+		Plan copy = store.fromCode(store.toCode(entry.plan));
+		if (copy != null)
+		{
+			copy.completedAt = 0;
+			copy.name = entry.name;
+			onClientThread(() -> goals.setPlan(copy));
+		}
+	}
+
+	void moveStep(Plan.Step moved, Plan.Step onto)
+	{
+		onClientThread(() -> goals.moveStep(moved, onto));
+	}
+
+	// ------------------------------------------------------------------ Wise Old Man
+
+	void womTabOpened()
+	{
+		wom.tabOpened();
+	}
+
+	void openWiseOldMan()
+	{
+		wom.openProfile();
+	}
+
+	void showChart(String skill, String period)
+	{
+		wom.showChart(skill, period);
+	}
+
+	// ------------------------------------------------------------------ helpers
+
+	/**
+	 * Runs a change on the client thread and refreshes the panel afterwards.
+	 */
+	private void onClientThread(Runnable change)
+	{
+		clientThread.invokeLater(() ->
+		{
+			change.run();
+			refreshPanel();
+		});
+	}
+
+	private void syncFromClient()
+	{
+		for (Skill skill : Skill.values())
+		{
+			if (skill != Skill.OVERALL)
+			{
+				int xp = client.getSkillExperience(skill);
+				skillXp.put(skill, xp);
+				// The first XP seen is the start of the skill's session, like the XP Tracker
+				session(skill).onXp(xp, System.currentTimeMillis());
+			}
+		}
+		goals.syncAll();
+		panelDirty = true;
+	}
+
+	/**
+	 * Adds what a skill's session gained since the last tick (XP and running time) to the remembered rates.
+	 */
+	private void remember(Skill skill, SkillSession session)
+	{
+		long xp = session.xpGained();
+		long time = session.timeMillis();
+		long[] last = counted.computeIfAbsent(skill, s -> new long[]{xp, time});
+		// After "Reset /hr" the session starts at 0 again
+		if (xp < last[0] || time < last[1])
+		{
+			last[0] = xp;
+			last[1] = time;
+			return;
+		}
+		rates.add(skill, xp - last[0], time - last[1]);
+		last[0] = xp;
+		last[1] = time;
+	}
+
+	/**
+	 * The XP tracker counts of the account now logged in (or of the shared profile before logging in).
+	 */
+	private void loadSessions()
+	{
+		sessions.clear();
+		savedSessions = null;
+		store.loadSessions().forEach((name, saved) ->
+		{
+			Skill skill = Plan.skill(name);
+			SkillSession session = SkillSession.restore(saved);
+			if (skill != null && skill != Skill.OVERALL && session != null)
+			{
+				sessions.put(skill, session);
+			}
+		});
+	}
+
+	private void saveSessions()
+	{
+		if (store == null || sessions.isEmpty() && savedSessions == null)
+		{
+			return;
+		}
+		Map<String, long[]> counts = new TreeMap<>();
+		sessions.forEach((skill, session) -> counts.put(skill.name(), session.toSave()));
+		savedSessions = store.saveSessions(counts, savedSessions);
+	}
+
+	private void saveRates()
+	{
+		if (store != null && rates.takeDirty())
+		{
+			store.saveRates(rates.toSave());
+		}
+	}
+
+	/**
+	 * The pop-up and the celebration sound for a reached goal, or (goal null) for the whole plan, each when switched on.
+	 */
+	private void celebrate(Goal goal)
+	{
+		if (goal == null ? config.planPopup() : config.completionPopup())
+		{
+			showPopup(goal);
+		}
+		if (config.celebrationSound())
+		{
+			sound.play(goal == null ? CelebrationSound.PLAN : CelebrationSound.GOAL, CelebrationSound.VOLUME);
+		}
+	}
+
+	private void showPopup(Goal goal)
+	{
+		if (goal == null)
+		{
+			popup.show("Plan completed!", "You reached all your goals.", null, true);
+		}
+		else
+		{
+			popup.show("Goal reached!", Plan.name(goal.skill) + " level " + Experience.getLevelForXp(goal.targetXp)
+				+ " achieved!",
+				goal.skill == null ? null : skillIconManager.getSkillImage(goal.skill), false);
+		}
+	}
+
+	// ------------------------------------------------------------------ panel
+
+	private PanelData buildData()
+	{
+		PanelData data = new PanelData();
+		goals.fill(data);
+		// The overlay shows the goals whose skill you added to the canvas (off by default)
+		List<Goal> shown = new ArrayList<>();
+		for (Goal goal : data.activeGoals())
+		{
+			if (onCanvas(goal.skill))
+			{
+				shown.add(goal);
+			}
+		}
+		overlayGoals = List.copyOf(shown);
+		data.canvas.addAll(canvasSkills);
+		data.skillXp.putAll(skillXp);
+
+		data.pauseMillis = pauseMillis();
+		data.questBoosts = config.questBoosts();
+		// Copies: the panel shows the numbers of this game tick, not numbers that change while it is drawn
+		sessions.forEach((skill, session) -> data.sessions.put(skill, session.copy()));
+		data.now = System.currentTimeMillis();
+		for (Skill skill : Skill.values())
+		{
+			double rate = rates.xpPerHour(skill);
+			if (rate > 0)
+			{
+				data.rates.put(skill, rate);
+			}
+		}
+		data.infoLabels = new ProgressionPlannerConfig.InfoLabel[]{config.infoTopLeft(), config.infoTopRight(),
+			config.infoBottomLeft(), config.infoBottomRight()};
+		data.barLabel = config.barLabel();
+		data.levelMarkers = config.levelMarkers();
+		data.showPlanProgress = config.showPlanProgress();
+		data.showSkillOverview = config.showSkillOverview();
+		data.showUpcoming = config.showUpcoming();
+		data.showCompleted = config.showCompleted();
+		wom.fill(data);
+		data.historyCollapsed = historyCollapsed;
+		data.collapsed.addAll(collapsed);
+		return data;
+	}
+
+	/**
+	 * The goals on the game screen, for the overlay (a copy, safe to read every frame).
+	 */
+	List<Goal> overlayGoals()
+	{
+		return overlayGoals;
+	}
+
+	/**
+	 * Builds the panel's data on the client thread (where the goals and plan change), so the panel always gets a
+	 * consistent copy; called from another thread (the panel, the settings) it is passed on to the client thread.
+	 */
+	private void refreshPanel()
+	{
+		if (!client.isClientThread())
+		{
+			clientThread.invokeLater(this::refreshPanel);
+			return;
+		}
+		ProgressionPlannerPanel current = panel;
+		if (current != null)
+		{
+			PanelData data = buildData();
+			planSnapshot = data.plan;
+			current.update(data);
+		}
+	}
+}

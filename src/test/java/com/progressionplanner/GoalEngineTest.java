@@ -1,0 +1,524 @@
+package com.progressionplanner;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
+import net.runelite.api.Experience;
+import net.runelite.api.Skill;
+import org.junit.Test;
+
+/**
+ * Tests for the goal engine (plan goals, progress, replace, saving), without RuneLite running.
+ * Run them with: ./gradlew test
+ */
+public class GoalEngineTest
+{
+	/**
+	 * Keeps saved data in memory instead of in RuneLite's config.
+	 */
+	static final class MemoryStore extends DataStore
+	{
+		List<Goal> saved = new ArrayList<>();
+		Plan plan;
+
+		MemoryStore()
+		{
+			super(null, null, "test");
+		}
+
+		@Override
+		Plan loadPlan()
+		{
+			return plan;
+		}
+
+		@Override
+		void savePlan(Plan plan)
+		{
+			this.plan = plan;
+		}
+
+		@Override
+		List<Goal> loadGoals()
+		{
+			return new ArrayList<>(saved);
+		}
+
+		int goalSaves;
+
+		@Override
+		void saveGoals(List<Goal> goals)
+		{
+			saved = new ArrayList<>(goals);
+			goalSaves++;
+		}
+	}
+
+	private final Map<Skill, Integer> skillXp = new ConcurrentHashMap<>();
+	// What the engine reported as reached: goal ids, and "PLAN" for the whole plan
+	private final List<String> reached = new ArrayList<>();
+	private final MemoryStore store = new MemoryStore();
+	private final Map<Skill, Integer> targets = new EnumMap<>(Skill.class);
+	private final Map<Skill, String> methods = new EnumMap<>(Skill.class);
+
+	private GoalEngine engine()
+	{
+		GoalEngine engine = new GoalEngine(store, skillXp);
+		engine.setOnReached(goal -> reached.add(goal == null ? "PLAN" : goal.id));
+		engine.load();
+		return engine;
+	}
+
+	/**
+	 * Sets a skill's level and adds it to the plan with a target and method.
+	 */
+	private void want(Skill skill, int level, int target, String method)
+	{
+		skillXp.put(skill, xp(level));
+		targets.put(skill, target);
+		methods.put(skill, method);
+	}
+
+	private Plan plan(int maxStep)
+	{
+		return Plan.of(targets, methods, skillXp, maxStep, ProgressionPlannerConfig.Strategy.LOWEST_LEVEL, new Random(5), 0);
+	}
+
+	private void reach(GoalEngine engine, Goal goal)
+	{
+		skillXp.put(goal.skill, goal.targetXp);
+		engine.onXp(goal.skill, goal.targetXp);
+	}
+
+	private static int xp(int level)
+	{
+		return Experience.getXpForLevel(level);
+	}
+
+	private static Goal find(List<Goal> goals, String id)
+	{
+		for (Goal goal : goals)
+		{
+			if (goal.id.equals(id))
+			{
+				return goal;
+			}
+		}
+		return null;
+	}
+
+	private static Goal find(GoalEngine engine, String id)
+	{
+		for (Goal goal : engine.active())
+		{
+			if (goal.id.equals(id))
+			{
+				return goal;
+			}
+		}
+		return null;
+	}
+
+	// ------------------------------------------------------------------ plan goals
+
+	@Test
+	public void noGoalsWithoutAPlan()
+	{
+		skillXp.put(Skill.MINING, xp(10));
+		Goal old = new Goal();
+		old.type = Goal.Type.SKILL;
+		old.skill = Skill.MINING;
+		old.status = Goal.Status.CURRENT;
+		old.targetXp = xp(20);
+		store.saved.add(old);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		assertTrue(engine.active().isEmpty());
+	}
+
+	@Test
+	public void renamePlanIsSavedAndCleaned()
+	{
+		want(Skill.ATTACK, 40, 45, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		assertEquals("Custom plan", engine.plan().displayName());
+
+		engine.renamePlan("  Barrows   gloves ");
+		assertEquals("Barrows gloves", store.plan.name);
+		assertEquals("Barrows gloves", engine.plan().displayName());
+
+		engine.renamePlan("");
+		assertNull(store.plan.name);
+	}
+
+	@Test
+	public void xpBeforeSyncDoesNotTouchGoals()
+	{
+		want(Skill.ATTACK, 40, 45, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		Goal goal = engine.active(Plan.ACTIVE);
+		int before = goal.currentXp;
+
+		// Logged out: XP of the next account arrives before its goals are loaded and synced
+		engine.setSynced(false);
+		engine.onXp(Skill.ATTACK, xp(99));
+		assertEquals(before, find(engine, goal.id).currentXp);
+		assertEquals(Goal.Status.CURRENT, find(engine, goal.id).status);
+	}
+
+	@Test
+	public void oneActiveAndOneAfkGoal()
+	{
+		want(Skill.ATTACK, 40, 45, Plan.ACTIVE);
+		want(Skill.THIEVING, 20, 25, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 33, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+
+		assertEquals(2, engine.active().size());
+		Goal active = engine.active(Plan.ACTIVE);
+		Goal afk = engine.active(Plan.AFK);
+		assertTrue(active.skill == Skill.ATTACK || active.skill == Skill.THIEVING);
+		assertEquals(Skill.FISHING, afk.skill);
+	}
+
+	@Test
+	public void reachingAGoalStartsTheNextOfItsMethod()
+	{
+		want(Skill.ATTACK, 40, 44, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 33, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		Goal first = engine.active(Plan.ACTIVE);
+		Goal afk = engine.active(Plan.AFK);
+
+		reach(engine, first);
+
+		assertEquals(Goal.Status.COMPLETED, first.status);
+		Goal next = engine.active(Plan.ACTIVE);
+		assertNotNull(next);
+		assertNotEquals(first.id, next.id);
+		assertEquals(Skill.ATTACK, next.skill);
+		// The AFK goal is untouched
+		assertEquals(afk.id, engine.active(Plan.AFK).id);
+		assertTrue(reached.contains(first.id));
+	}
+
+	@Test
+	public void aMethodWithoutGoalsLeftShowsNoGoal()
+	{
+		want(Skill.ATTACK, 40, 41, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 40, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(1));
+
+		reach(engine, engine.active(Plan.ACTIVE));
+
+		assertNull(engine.active(Plan.ACTIVE));
+		assertNotNull(engine.active(Plan.AFK));
+		assertEquals(1, engine.active().size());
+	}
+
+	@Test
+	public void planIsCompleteWhenEveryGoalIsReached()
+	{
+		want(Skill.ATTACK, 40, 42, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 31, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(1));
+
+		for (int i = 0; i < 10 && !engine.active().isEmpty(); i++)
+		{
+			reach(engine, engine.active().get(0));
+		}
+
+		assertTrue(engine.plan().complete());
+		assertTrue(engine.active().isEmpty());
+		assertTrue(reached.contains("PLAN"));
+		PanelData data = new PanelData();
+		engine.fill(data);
+		assertTrue(data.planComplete);
+		assertTrue(data.upcoming.isEmpty());
+	}
+
+	@Test
+	public void upcomingGoalsAreTheRestOfTheQueue()
+	{
+		want(Skill.ATTACK, 40, 46, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 32, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		Plan plan = plan(2);
+		int attackSteps = plan.upcoming(Plan.ACTIVE).size();
+		engine.setPlan(plan);
+		PanelData data = new PanelData();
+		engine.fill(data);
+		// The first Attack step and the first Fishing step are open; the rest is upcoming
+		int fishingSteps = data.upcoming.size() - (attackSteps - 1);
+		assertTrue(fishingSteps >= 0);
+		assertEquals(attackSteps - 1, data.upcoming.stream().filter(s -> s.method.equals(Plan.ACTIVE)).count());
+		assertEquals(46, data.upcoming.stream().filter(s -> s.method.equals(Plan.ACTIVE))
+			.mapToInt(s -> s.to).max().getAsInt());
+	}
+
+	@Test
+	public void levelsGainedElsewhereSkipReachedSteps()
+	{
+		want(Skill.ATTACK, 40, 50, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(1));
+		Goal first = engine.active(Plan.ACTIVE);
+
+		// Straight to 45: the steps up to 45 are done
+		skillXp.put(Skill.ATTACK, xp(45));
+		engine.onXp(Skill.ATTACK, xp(45));
+
+		assertEquals(Goal.Status.COMPLETED, first.status);
+		Goal next = engine.active(Plan.ACTIVE);
+		assertEquals(46, Experience.getLevelForXp(next.targetXp));
+	}
+
+	@Test
+	public void newPlanReplacesTheOpenGoals()
+	{
+		want(Skill.ATTACK, 40, 46, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		Goal old = engine.active(Plan.ACTIVE);
+
+		targets.clear();
+		methods.clear();
+		want(Skill.MINING, 10, 12, Plan.AFK);
+		engine.setPlan(plan(2));
+
+		assertNull(find(engine, old.id));
+		assertNull(engine.active(Plan.ACTIVE));
+		assertEquals(Skill.MINING, engine.active(Plan.AFK).skill);
+	}
+
+	@Test
+	public void clearPlanKeepsTheCompletedGoals()
+	{
+		want(Skill.ATTACK, 40, 46, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		Goal reached = engine.active(Plan.ACTIVE);
+		reach(engine, reached);
+
+		engine.setPlan(null);
+
+		assertNull(engine.plan());
+		assertTrue(engine.active().isEmpty());
+		assertTrue(store.saved.stream().anyMatch(goal -> goal.id.equals(reached.id)
+			&& goal.status == Goal.Status.COMPLETED));
+	}
+
+	@Test
+	public void goalsOfOlderVersionsAreRemoved()
+	{
+		// A goal type of an older version (e.g. a boss goal) is read as null
+		Goal boss = new Goal();
+		boss.type = null;
+		boss.status = Goal.Status.CURRENT;
+		store.saved.add(boss);
+		Goal noMethod = new Goal();
+		noMethod.type = Goal.Type.SKILL;
+		noMethod.skill = Skill.MINING;
+		noMethod.status = Goal.Status.CURRENT;
+		noMethod.targetXp = xp(20);
+		store.saved.add(noMethod);
+		want(Skill.ATTACK, 40, 42, Plan.ACTIVE);
+		store.plan = plan(2);
+
+		GoalEngine engine = engine();
+		engine.syncAll();
+
+		assertNull(find(engine, boss.id));
+		assertNull(find(engine, noMethod.id));
+		assertEquals(Skill.ATTACK, engine.active(Plan.ACTIVE).skill);
+	}
+
+	// ------------------------------------------------------------------ replace
+
+	@Test
+	public void replaceSwapsTheGoalWithAnUpcomingGoal()
+	{
+		want(Skill.ATTACK, 40, 42, Plan.ACTIVE);
+		want(Skill.THIEVING, 20, 22, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(Plan.of(targets, methods, skillXp, 2, ProgressionPlannerConfig.Strategy.LOWEST_LEVEL,
+			new Random(5), 0));
+		Goal old = engine.active(Plan.ACTIVE);
+		PanelData data = new PanelData();
+		engine.fill(data);
+		Plan.Step other = data.upcoming.stream().filter(step -> !step.skill.equals(old.skill.name())).findFirst().get();
+
+		engine.replaceWith(old.id, other);
+
+		Goal now = engine.active(Plan.ACTIVE);
+		assertEquals(other.skill, now.skill.name());
+		assertEquals(other.to, Experience.getLevelForXp(now.targetXp));
+		PanelData after = new PanelData();
+		engine.fill(after);
+		// The old goal took the place of the chosen one
+		assertEquals(old.skill.name(), after.upcoming.get(other.position).skill);
+	}
+
+	@Test
+	public void thePanelsPlanCopyKeepsWhatIsLeftOfTheOpenGoals()
+	{
+		want(Skill.ATTACK, 40, 42, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(5));
+		// The only step is now the open goal, so the plan's own queue is empty
+		assertTrue(engine.plan().queue.isEmpty());
+
+		PanelData data = new PanelData();
+		engine.fill(data);
+
+		assertEquals(1, data.plan.queue.size());
+		Plan.Step left = data.plan.queue.get(0);
+		assertEquals("ATTACK", left.skill);
+		assertEquals(40, left.from);
+		assertEquals(42, left.to);
+		// A copy: changing it leaves the engine's plan alone
+		data.plan.queue.clear();
+		data.goals.get(0).currentXp = 0;
+		assertTrue(engine.plan().queue.isEmpty());
+		assertEquals(xp(40), engine.active(Plan.ACTIVE).currentXp);
+	}
+
+	@Test
+	public void xpAloneIsOnlySavedWhenFlushed()
+	{
+		want(Skill.ATTACK, 40, 46, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(5));
+		Goal goal = engine.active(Plan.ACTIVE);
+		int gained = goal.startXp + 10;
+
+		int saves = store.goalSaves;
+
+		engine.onXp(Skill.ATTACK, gained);
+		engine.saveIfDirty();
+		assertEquals(saves, store.goalSaves);
+
+		engine.flush();
+		assertEquals(saves + 1, store.goalSaves);
+		assertEquals(gained, find(store.saved, goal.id).currentXp);
+	}
+
+	@Test
+	public void aReplacingGoalThatIsAlreadyReachedCompletesAtOnce()
+	{
+		want(Skill.ATTACK, 40, 42, Plan.ACTIVE);
+		want(Skill.STRENGTH, 40, 42, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(5));
+		Goal open = engine.active(Plan.ACTIVE);
+		PanelData data = new PanelData();
+		engine.fill(data);
+		Plan.Step other = data.upcoming.get(0);
+		// The other skill reached its level in the meantime, without an XP drop the engine saw
+		skillXp.put(other.skill(), xp(other.to));
+
+		engine.replaceWith(open.id, other);
+
+		assertEquals(open.skill, engine.active(Plan.ACTIVE).skill);
+	}
+
+	@Test
+	public void savedDataKeysAreNotSettings()
+	{
+		assertTrue(DataStore.isDataKey("goals"));
+		assertTrue(DataStore.isDataKey("rateMemory"));
+		assertFalse(DataStore.isDataKey("pauseMinutes"));
+	}
+
+	@Test
+	public void goalsWithImpossibleXpAreDroppedWhenLoaded()
+	{
+		Goal negative = new Goal();
+		negative.skill = Skill.MINING;
+		negative.status = Goal.Status.COMPLETED;
+		negative.startXp = -5;
+		negative.targetXp = 100;
+		Goal tooMuch = new Goal();
+		tooMuch.skill = Skill.MINING;
+		tooMuch.status = Goal.Status.COMPLETED;
+		tooMuch.targetXp = GoalEngine.MAX_XP + 1;
+		Goal fine = new Goal();
+		fine.skill = Skill.MINING;
+		fine.status = Goal.Status.COMPLETED;
+		fine.targetXp = 83;
+		store.saved.add(negative);
+		store.saved.add(tooMuch);
+		store.saved.add(fine);
+
+		GoalEngine engine = engine();
+		PanelData data = new PanelData();
+		engine.fill(data);
+
+		assertNull(find(data.goals, negative.id));
+		assertNull(find(data.goals, tooMuch.id));
+		assertNotNull(find(data.goals, fine.id));
+	}
+
+	@Test
+	public void replaceWithAGoalThatIsNoLongerUpcomingDoesNothing()
+	{
+		want(Skill.ATTACK, 40, 42, Plan.ACTIVE);
+		want(Skill.STRENGTH, 40, 42, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(5));
+		Goal open = engine.active(Plan.ACTIVE);
+		// A goal the panel showed earlier, which is not in the queue any more
+		Plan.Step gone = new Plan.Step("RANGED", 10, 12, Plan.ACTIVE);
+
+		engine.replaceWith(open.id, gone);
+
+		assertEquals(open.id, engine.active(Plan.ACTIVE).id);
+	}
+
+	@Test
+	public void goalsAreSavedAndLoadedAgain()
+	{
+		want(Skill.ATTACK, 40, 46, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		String id = engine.active(Plan.ACTIVE).id;
+		int left = store.plan.queue.size();
+
+		GoalEngine reloaded = engine();
+		reloaded.syncAll();
+		assertEquals(id, reloaded.active(Plan.ACTIVE).id);
+		assertEquals(left, store.plan.queue.size());
+	}
+}
