@@ -215,7 +215,7 @@ public interface ProgressionPlannerConfig extends Config
 		return GoalSize.SMART;
 	}
 
-	@Range(min = 1, max = 10)
+	@Range(min = 1, max = 98)
 	@ConfigItem(
 		keyName = "maxStep",
 		name = "Levels per skill goal",

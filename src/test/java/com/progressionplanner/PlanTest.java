@@ -59,6 +59,25 @@ public class PlanTest
 	}
 
 	@Test
+	public void bigFixedGoalsGoUpTo99AndNoFurther()
+	{
+		want(Skill.ATTACK, 1, 99, Plan.ACTIVE);
+		for (int seed = 0; seed < 50; seed++)
+		{
+			Plan plan = Plan.of(targets, methods, skillXp, 98, ProgressionPlannerConfig.Strategy.RANDOM,
+				new Random(seed), 0);
+			int level = 1;
+			for (Plan.Step step : plan.queue)
+			{
+				assertEquals(level, step.from);
+				assertTrue(step.to > step.from && step.to <= 99);
+				level = step.to;
+			}
+			assertEquals(99, level);
+		}
+	}
+
+	@Test
 	public void neverTheSameSkillTwiceInARowWhileAnotherIsLeft()
 	{
 		want(Skill.ATTACK, 40, 60, Plan.ACTIVE);

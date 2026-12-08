@@ -29,6 +29,7 @@ Ideas for a later version. Nothing here is promised.
 
 ### New
 
+- "Levels per skill goal" (with the Fixed goal size) now goes up to 98 (was 10), so one goal can be 1 to 99.
 - Setting "Upcoming goals shown" (Plan tab): how many upcoming goals the Active and the AFK list each show before
   "Show more", from 1 up to all. Default 3 (was always 5).
 - Setting "Time left" (Tracker): Exact, to the second like RuneLite's XP Tracker (the default), or Rounded to whole
