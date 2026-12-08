@@ -19,7 +19,6 @@ starts on its own.
 - [WOM tab (Wise Old Man)](#wom-tab-wise-old-man)
 - [Settings](#settings)
 - [Good to know](#good-to-know)
-- [Planned updates](#planned-updates)
 - [Updates](#updates)
 
 ## Making a plan
@@ -191,17 +190,6 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
   An action is one XP drop, so for a few skills **Actions left** can differ from RuneLite's XP Tracker.
 - The quest and diary requirements come from the [Quest Helper](https://github.com/Zoinkwiz/quest-helper) plugin
   (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
-
-## Planned updates
-
-Ideas for the next version. Nothing here is promised.
-
-- A pop-up when you have every level for a quest or diary in your plan.
-- Goals past level 99 and XP goals (up to 200M XP, or "gain 300k Attack XP").
-- Quick start in the empty panel: buttons for a base level, a quest unlock or your own plan.
-- Fewer settings in view: rarely used ones in a closed "Advanced" section.
-- A short GIF in this README of reaching a goal.
-- A History tab with completed and replaced plans.
 
 ## Updates
 
