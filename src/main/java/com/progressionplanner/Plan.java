@@ -22,6 +22,8 @@ final class Plan
 	static final String ACTIVE = "ACTIVE";
 	static final String AFK = "AFK";
 	static final String[] METHODS = {ACTIVE, AFK};
+	// The most upcoming goals a list can have: one per skill (every skill but Overall)
+	static final int MAX_UPCOMING = 24;
 
 	/**
 	 * One small goal in the queue.

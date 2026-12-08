@@ -1,6 +1,7 @@
 package com.progressionplanner;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -10,6 +11,8 @@ import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
@@ -61,13 +64,14 @@ final class GoalCard
 		title.setToolTipText(title(goal));
 		info.add(title);
 		String[][] cells = cells(goal, data);
+		Columns columns = new Columns();
 		if (!cells[0][0].isEmpty() || !cells[1][0].isEmpty())
 		{
-			info.add(pair(cells[0], cells[1]));
+			info.add(columns.row(cells[0], cells[1]));
 		}
 		if (!cells[2][0].isEmpty() || !cells[3][0].isEmpty())
 		{
-			info.add(pair(cells[2], cells[3]));
+			info.add(columns.row(cells[2], cells[3]));
 		}
 		card.add(info, BorderLayout.CENTER);
 
@@ -81,24 +85,105 @@ final class GoalCard
 	}
 
 	/**
-	 * Two "Label: value" cells side by side, like the XP Tracker.
+	 * The info labels in two columns, like the XP Tracker. The right column starts halfway, unless its text would not
+	 * fit there: then it moves left as far as the left column allows, so "Actions left: 32.0k" is not cut off. Both
+	 * rows use the same split, so the columns stay in line.
 	 */
-	private static JPanel pair(String[] left, String[] right)
+	static final class Columns
 	{
-		JPanel row = new JPanel(new GridLayout(1, 2, 4, 0));
-		row.setOpaque(false);
-		row.add(cell(left));
-		row.add(cell(right));
-		return row;
-	}
+		private static final int GAP = 4;
+		private final List<InfoCell> left = new ArrayList<>();
+		private final List<InfoCell> right = new ArrayList<>();
 
-	private static JComponent cell(String[] cell)
-	{
-		if (cell[0].isEmpty())
+		JPanel row(String[] leftCell, String[] rightCell)
 		{
-			return new JLabel();
+			JPanel row = new JPanel(null)
+			{
+				@Override
+				public void doLayout()
+				{
+					int width = getWidth();
+					int height = getHeight();
+					int split = split(width);
+					Component[] parts = getComponents();
+					parts[0].setBounds(0, 0, Math.max(0, split - GAP), height);
+					parts[1].setBounds(split, 0, Math.max(0, width - split), height);
+				}
+
+				@Override
+				public Dimension getPreferredSize()
+				{
+					int height = 0;
+					for (Component part : getComponents())
+					{
+						height = Math.max(height, part.getPreferredSize().height);
+					}
+					return new Dimension(10, height);
+				}
+			};
+			row.setOpaque(false);
+			row.add(cell(leftCell, left));
+			row.add(cell(rightCell, right));
+			return row;
 		}
-		return new InfoCell(cell[0], cell[1]);
+
+		private static JComponent cell(String[] cell, List<InfoCell> column)
+		{
+			if (cell[0].isEmpty())
+			{
+				return new JLabel();
+			}
+			InfoCell info = new InfoCell(cell[0], cell[1]);
+			column.add(info);
+			return info;
+		}
+
+		/**
+		 * Where the right column starts in a row this wide.
+		 */
+		int split(int width)
+		{
+			return split(width, widest(left, false), widest(left, true), widest(right, false), widest(right, true));
+		}
+
+		/**
+		 * The right column at half the width when it fits there; otherwise as far left as the left column allows.
+		 * When the texts do not fit side by side, the right and then also the left cells use their short captions
+		 * ("Act. left:"); when even that does not fit, the left column keeps its short text and the right gets the
+		 * rest.
+		 */
+		static int split(int width, int leftWidth, int leftShortWidth, int rightWidth, int rightShortWidth)
+		{
+			int half = (width + GAP) / 2;
+			if (rightWidth <= width - half)
+			{
+				return half;
+			}
+			if (leftWidth + GAP + rightWidth <= width)
+			{
+				return width - rightWidth;
+			}
+			int right = Math.min(half, width - rightShortWidth);
+			if (leftWidth + GAP <= right)
+			{
+				return right;
+			}
+			if (leftShortWidth + GAP <= right)
+			{
+				return right;
+			}
+			return Math.min(width, leftShortWidth + GAP);
+		}
+
+		private static int widest(List<InfoCell> cells, boolean shortCaption)
+		{
+			int widest = 0;
+			for (InfoCell cell : cells)
+			{
+				widest = Math.max(widest, cell.width(shortCaption));
+			}
+			return widest;
+		}
 	}
 
 	/**
@@ -108,14 +193,24 @@ final class GoalCard
 	private static final class InfoCell extends JComponent
 	{
 		private final String caption;
+		private final String shortCaption;
 		private final String value;
 
 		InfoCell(String caption, String value)
 		{
 			this.caption = caption + " ";
+			this.shortCaption = shortCaption(caption) + " ";
 			this.value = value;
 			setFont(Ui.font(Font.PLAIN, -1.5f));
 			setToolTipText(caption + " " + value);
+		}
+
+		/**
+		 * Width of the text with the full or the short caption.
+		 */
+		int width(boolean shortened)
+		{
+			return getFontMetrics(getFont()).stringWidth((shortened ? shortCaption : caption) + value);
 		}
 
 		@Override
@@ -138,11 +233,39 @@ final class GoalCard
 			g2.setFont(getFont());
 			FontMetrics metrics = g2.getFontMetrics();
 			int y = (getHeight() - metrics.getHeight()) / 2 + metrics.getAscent();
+			// The short caption when the full one does not fit; only the value when even that does not fit
+			String shown = caption;
+			if (metrics.stringWidth(caption + value) > getWidth())
+			{
+				shown = metrics.stringWidth(shortCaption + value) <= getWidth() ? shortCaption : "";
+			}
 			g2.setColor(LABEL);
-			g2.drawString(caption, 0, y);
+			g2.drawString(shown, 0, y);
 			g2.setColor(Color.WHITE);
-			g2.drawString(value, metrics.stringWidth(caption), y);
+			g2.drawString(value, metrics.stringWidth(shown), y);
 			g2.dispose();
+		}
+	}
+
+	/**
+	 * A shorter caption for a narrow spot: "Act. left:" for "Actions left:".
+	 */
+	static String shortCaption(String caption)
+	{
+		switch (caption)
+		{
+			case "XP Gained:":
+				return "Gained:";
+			case "XP Left:":
+				return "Left:";
+			case "Time left:":
+				return "TTL:";
+			case "Actions left:":
+				return "Act. left:";
+			case "Actions/hr:":
+				return "Act/hr:";
+			default:
+				return caption;
 		}
 	}
 
@@ -155,7 +278,7 @@ final class GoalCard
 		for (int i = 0; i < 4; i++)
 		{
 			ProgressionPlannerConfig.InfoLabel label = data.infoLabels[i];
-			cells[i] = new String[]{caption(label), value(goal, label, data.session(goal))};
+			cells[i] = new String[]{caption(label), value(goal, label, data.session(goal), data.roundedTime)};
 		}
 		return cells;
 	}
@@ -208,7 +331,7 @@ final class GoalCard
 	/**
 	 * The value for an info label at this moment. While paused the rates stay at the value they had.
 	 */
-	static String value(Goal goal, ProgressionPlannerConfig.InfoLabel label, SkillSession session)
+	static String value(Goal goal, ProgressionPlannerConfig.InfoLabel label, SkillSession session, boolean rounded)
 	{
 		switch (label)
 		{
@@ -224,7 +347,12 @@ final class GoalCard
 			{
 				double rate = session.xpPerHour();
 				// No XP per hour: never, like the XP Tracker's infinity sign
-				return rate > 0 ? timeLeft(goal.remaining() / rate) : Ui.INFINITY;
+				if (rate <= 0)
+				{
+					return Ui.INFINITY;
+				}
+				double hours = goal.remaining() / rate;
+				return rounded ? roundedTime(hours) : timeLeft(hours);
 			}
 			case ACTIONS_DONE:
 				return number(session.actionsDone());
@@ -255,15 +383,16 @@ final class GoalCard
 		{
 			return "Paused";
 		}
-		return barText(goal, data.barLabel, session);
+		return barText(goal, data.barLabel, session, data.roundedTime);
 	}
 
 	/**
 	 * A label as one short text for the bar: "43:49", "1,162 XP/hr", "170 XP", "56 left", "75%".
 	 */
-	private static String barText(Goal goal, ProgressionPlannerConfig.InfoLabel label, SkillSession session)
+	private static String barText(Goal goal, ProgressionPlannerConfig.InfoLabel label, SkillSession session,
+		boolean rounded)
 	{
-		String value = value(goal, label, session);
+		String value = value(goal, label, session, rounded);
 		switch (label)
 		{
 			case GAINED:
@@ -322,6 +451,26 @@ final class GoalCard
 			return h + (h == 1 ? " hour " : " hours ") + String.format(Locale.US, "%02d:%02d", m, s);
 		}
 		return String.format(Locale.US, "%02d:%02d", m, s);
+	}
+
+	/**
+	 * Time left rounded down to whole days or hours, so it changes far less often than the exact time: "2 days",
+	 * "1 day", "5 hours", "1 hour", or "< 1 hour" in the last hour.
+	 */
+	static String roundedTime(double hours)
+	{
+		long seconds = Math.max(0, Math.round(hours * 3600));
+		long days = seconds / 86_400;
+		if (days > 0)
+		{
+			return days + (days == 1 ? " day" : " days");
+		}
+		long h = seconds / 3600;
+		if (h > 0)
+		{
+			return h + (h == 1 ? " hour" : " hours");
+		}
+		return "< 1 hour";
 	}
 
 	static Color barColor(Goal goal)

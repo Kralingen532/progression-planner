@@ -114,11 +114,12 @@ class GoalOverlay extends Overlay
 			if (label == ProgressionPlannerConfig.InfoLabel.TIME_LEFT)
 			{
 				double rate = session.xpPerHour();
-				lines.add(new String[]{"TTL:", rate > 0 ? clock(goal.remaining() / rate) : "-"});
+				double hours = rate > 0 ? goal.remaining() / rate : 0;
+				lines.add(new String[]{"TTL:", rate <= 0 ? "-" : rounded() ? GoalCard.roundedTime(hours) : clock(hours)});
 			}
 			else
 			{
-				lines.add(new String[]{GoalCard.caption(label), GoalCard.value(goal, label, session)});
+				lines.add(new String[]{GoalCard.caption(label), GoalCard.value(goal, label, session, rounded())});
 			}
 		}
 		return lines;
@@ -148,6 +149,11 @@ class GoalOverlay extends Overlay
 	/**
 	 * Time like the XP Tracker's TTL: "40:56" or "1:02:03".
 	 */
+	private boolean rounded()
+	{
+		return config.timeLeftFormat() == ProgressionPlannerConfig.TimeFormat.ROUNDED;
+	}
+
 	static String clock(double hours)
 	{
 		long seconds = Math.max(0, Math.round(hours * 3600));

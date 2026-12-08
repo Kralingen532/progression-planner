@@ -420,6 +420,46 @@ final class GoalEngine
 	}
 
 	/**
+	 * Trains a skill of the plan the other way from now on: Active becomes AFK or the other way round. Its upcoming
+	 * goals move to the other list in the same order, and an open goal of the skill goes back in front of that list
+	 * with what is left of it: it starts right away when that list has no open goal, otherwise it is next. The goal
+	 * it leaves open is taken by the next goal of its old list.
+	 */
+	void switchMethod(Skill skill, String method)
+	{
+		Plan current = plan;
+		if (skill == null || current == null || current.complete() || !Plan.ACTIVE.equals(method) && !Plan.AFK.equals(method)
+			|| !current.method.containsKey(skill.name()) || method.equals(current.method.get(skill.name())))
+		{
+			return;
+		}
+		current.method.put(skill.name(), method);
+		for (Plan.Step step : current.queue)
+		{
+			if (skill.name().equals(step.skill))
+			{
+				step.method = method;
+			}
+		}
+		for (Goal goal : goals)
+		{
+			if (goal.isOpen() && goal.skill == skill)
+			{
+				goals.remove(goal);
+				int level = Experience.getLevelForXp(goal.currentXp);
+				int to = Experience.getLevelForXp(goal.targetXp);
+				if (level < to)
+				{
+					current.queue.add(0, new Plan.Step(skill.name(), level, to, method));
+				}
+			}
+		}
+		dirty = true;
+		fillSlots();
+		save();
+	}
+
+	/**
 	 * Deletes a goal for good (from the history).
 	 */
 	void remove(String id)

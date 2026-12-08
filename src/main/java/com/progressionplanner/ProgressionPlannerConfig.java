@@ -88,6 +88,28 @@ public interface ProgressionPlannerConfig extends Config
 		}
 	}
 
+	/**
+	 * How a time left is written: to the second like RuneLite's XP Tracker, or rounded so it changes less often.
+	 */
+	enum TimeFormat
+	{
+		EXACT("Exact"),
+		ROUNDED("Rounded");
+
+		private final String label;
+
+		TimeFormat(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
 	@ConfigSection(
 		name = "Goals",
 		description = "How a new plan is cut into small goals",
@@ -285,11 +307,25 @@ public interface ProgressionPlannerConfig extends Config
 		return true;
 	}
 
+	@Range(min = 1, max = Plan.MAX_UPCOMING)
+	@ConfigItem(
+		keyName = "upcomingShown",
+		name = "Upcoming goals shown",
+		description = "How many upcoming goals the Active and the AFK list each show before \"Show more\" "
+			+ "(" + Plan.MAX_UPCOMING + " = all)",
+		position = 3,
+		section = goalsTabSection
+	)
+	default int upcomingShown()
+	{
+		return 3;
+	}
+
 	@ConfigItem(
 		keyName = "showCompleted",
 		name = "Show completed goals",
 		description = "The goals you reached, with the date, at the bottom of the Plan tab",
-		position = 3,
+		position = 4,
 		section = goalsTabSection
 	)
 	default boolean showCompleted()
@@ -385,10 +421,24 @@ public interface ProgressionPlannerConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "timeLeftFormat",
+		name = "Time left",
+		description = "Exact: to the second, like RuneLite's XP Tracker (\"5 hours 22:12\"). Rounded: whole days or "
+			+ "hours (\"2 days\", \"5 hours\", \"< 1 hour\"), so it changes less often. For the goal cards "
+			+ "and the on-screen tracker.",
+		position = 8,
+		section = trackerSection
+	)
+	default TimeFormat timeLeftFormat()
+	{
+		return TimeFormat.EXACT;
+	}
+
+	@ConfigItem(
 		keyName = "levelMarkers",
 		name = "Show intermediate level markers",
 		description = "For goals over more than one level: a mark in the bar at every level in between",
-		position = 8,
+		position = 9,
 		section = trackerSection
 	)
 	default boolean levelMarkers()

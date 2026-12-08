@@ -43,6 +43,10 @@ final class PanelData
 		ProgressionPlannerConfig.InfoLabel.ACTIONS_LEFT};
 	ProgressionPlannerConfig.InfoLabel barLabel = ProgressionPlannerConfig.InfoLabel.TIME_LEFT;
 	boolean levelMarkers = true;
+	// Time left rounded to whole days or hours (the "Time left" setting) instead of to the second
+	boolean roundedTime;
+	// Upcoming goals shown per list before "Show more"
+	int upcomingShown = 3;
 	boolean historyCollapsed;
 	// The other parts of the Plan tab that are folded away (see GoalsView)
 	final Set<String> collapsed = new HashSet<>();
@@ -78,7 +82,7 @@ final class PanelData
 		b.append('|').append(planComplete).append(plan == null ? "" : plan.target).append(plan == null ? "" : plan.method)
 			.append(plan == null ? "" : plan.name)
 			.append(historyCollapsed).append(new TreeSet<>(collapsed)).append(canvas).append(pauseMillis).append(questBoosts)
-			.append(Arrays.toString(infoLabels)).append(barLabel).append(levelMarkers)
+			.append(Arrays.toString(infoLabels)).append(barLabel).append(levelMarkers).append(roundedTime).append(upcomingShown)
 			.append(showPlanProgress).append(showSkillOverview).append(showUpcoming).append(showCompleted)
 			.append(playerName).append(womLoading).append(womEnabled).append(wom == null ? 0 : wom.fetchedAt)
 			.append(chartSkill).append(chartPeriod).append(chartLoading).append(wom == null ? 0 : wom.charts.size())

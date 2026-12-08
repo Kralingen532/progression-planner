@@ -43,8 +43,6 @@ final class GoalsView
 	static final String PROGRESS = "progress";
 	static final String SKILLS = "skills";
 	static final String UPCOMING = "upcoming";
-	// Upcoming goals shown per method before "Show more"
-	private static final int UPCOMING_SHOWN = 5;
 
 	private final ProgressionPlannerPlugin plugin;
 	private final SkillIconManager icons;
@@ -381,26 +379,27 @@ final class GoalsView
 	}
 
 	/**
-	 * "45 min", "3 hours 20 min", "17 hours", "3 days 4 hours".
+	 * A rough time, so the estimate does not change all the time: whole days from a day up ("7 days"), whole hours
+	 * from an hour up ("5 hours"), and steps of 5 minutes below that ("35 min").
 	 */
 	static String duration(double hours)
 	{
-		long minutes = Math.max(1, Math.round(hours * 60));
+		long minutes = Math.max(0, Math.round(hours * 60));
 		if (minutes < 60)
 		{
-			return minutes + " min";
+			long rounded = Math.max(5, Math.round(minutes / 5.0) * 5);
+			if (rounded < 60)
+			{
+				return rounded + " min";
+			}
 		}
-		long h = minutes / 60;
-		long m = minutes % 60;
-		if (h >= 24)
+		long wholeHours = Math.max(1, Math.round(hours));
+		if (wholeHours < 24)
 		{
-			long days = h / 24;
-			long rest = h % 24;
-			String day = days + (days == 1 ? " day" : " days");
-			return rest == 0 ? day : day + " " + rest + (rest == 1 ? " hour" : " hours");
+			return wholeHours + (wholeHours == 1 ? " hour" : " hours");
 		}
-		String unit = h == 1 ? " hour" : " hours";
-		return h >= 10 || m == 0 ? h + unit : h + unit + " " + m + " min";
+		long days = Math.max(1, Math.round(hours / 24));
+		return days + (days == 1 ? " day" : " days");
 	}
 
 	// ------------------------------------------------------------------ upcoming goals
@@ -435,10 +434,11 @@ final class GoalsView
 			Ui.addSection(list, groupHeader(methodName(method)));
 		}
 		// The first few of each method; the rest behind "Show more"
-		int hidden = showAllUpcoming.contains(method) ? 0 : Math.max(0, steps.size() - UPCOMING_SHOWN);
+		int shown = Math.max(1, data.upcomingShown);
+		int hidden = showAllUpcoming.contains(method) ? 0 : Math.max(0, steps.size() - shown);
 		if (hidden > 0)
 		{
-			steps = new ArrayList<>(steps.subList(0, UPCOMING_SHOWN));
+			steps = new ArrayList<>(steps.subList(0, shown));
 		}
 		List<JPanel> rows = new ArrayList<>();
 		for (Plan.Step step : steps)
@@ -447,7 +447,7 @@ final class GoalsView
 			rows.add(row);
 			list.add(row);
 		}
-		if (hidden > 0 || showAllUpcoming.contains(method) && steps.size() > UPCOMING_SHOWN)
+		if (hidden > 0 || showAllUpcoming.contains(method) && steps.size() > shown)
 		{
 			list.add(moreRow(method, hidden, data));
 		}
@@ -476,7 +476,8 @@ final class GoalsView
 		JPanel row = new JPanel(new BorderLayout(6, 0));
 		row.setBackground(Ui.CARD);
 		row.setBorder(ROW_BORDER);
-		row.setToolTipText("Drag up or down to change the order");
+		row.setToolTipText("Drag up or down to change the order; right-click to switch it to "
+			+ methodName(Plan.AFK.equals(step.method) ? Plan.ACTIVE : Plan.AFK));
 
 		JLabel icon = Ui.iconLabel();
 		Ui.setSkillIcon(icon, icons, skill);
@@ -492,6 +493,15 @@ final class GoalsView
 				SwingConstants.RIGHT),
 			Ui.label(Ui.shortNumber(Math.max(0, target - now)) + " xp left", Font.PLAIN, -1.5f, Ui.DIM,
 				SwingConstants.RIGHT)), BorderLayout.EAST);
+		if (skill != null)
+		{
+			Ui.attachPopupDeep(row, () ->
+			{
+				JPopupMenu menu = new JPopupMenu();
+				menu.add(switchItem(skill, step.method));
+				return menu;
+			});
+		}
 		return row;
 	}
 
@@ -671,7 +681,18 @@ final class GoalsView
 		}
 		replace.setEnabled(replace.getItemCount() > 0);
 		menu.add(replace);
+		menu.add(switchItem(goal.skill, goal.method));
 		return menu;
+	}
+
+	/**
+	 * "Switch to AFK" or "Switch to Active": trains the skill the other way from now on, with all its goals.
+	 */
+	private JMenuItem switchItem(Skill skill, String method)
+	{
+		String other = Plan.AFK.equals(method) ? Plan.ACTIVE : Plan.AFK;
+		return item("Switch to " + methodName(other), "Train " + (skill == null ? "this skill" : Plan.name(skill))
+			+ " " + methodName(other) + " from now on, with all its goals", () -> plugin.switchMethod(skill, other));
 	}
 
 	private JPopupMenu historyMenu(Goal goal, JComponent anchor)

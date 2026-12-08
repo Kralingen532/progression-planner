@@ -221,6 +221,88 @@ public class GoalEngineTest
 	}
 
 	@Test
+	public void switchingASkillMovesItsGoalsToTheOtherList()
+	{
+		want(Skill.ATTACK, 40, 44, Plan.ACTIVE);
+		want(Skill.THIEVING, 20, 25, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 36, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		Goal active = engine.active(Plan.ACTIVE);
+		assertEquals(Skill.FISHING, engine.active(Plan.AFK).skill);
+
+		engine.switchMethod(Skill.FISHING, Plan.ACTIVE);
+
+		// The Active goal stays; Fishing is next in the Active list, and no AFK skill is left
+		assertEquals(active.id, engine.active(Plan.ACTIVE).id);
+		assertNull(engine.active(Plan.AFK));
+		Plan plan = engine.plan();
+		assertEquals(Plan.ACTIVE, plan.method.get("FISHING"));
+		assertEquals("FISHING", plan.queue.get(0).skill);
+		for (Plan.Step step : plan.queue)
+		{
+			assertEquals(Plan.ACTIVE, step.method);
+		}
+		// Every Fishing level is still in the plan: from 30 to 36
+		int from = 36;
+		int to = 0;
+		for (Plan.Step step : plan.queue)
+		{
+			if ("FISHING".equals(step.skill))
+			{
+				from = Math.min(from, step.from);
+				to = Math.max(to, step.to);
+			}
+		}
+		assertEquals(30, from);
+		assertEquals(36, to);
+		// Saved
+		assertEquals(Plan.ACTIVE, store.plan.method.get("FISHING"));
+	}
+
+	@Test
+	public void switchingIntoAnEmptyListStartsTheGoalAtOnce()
+	{
+		want(Skill.ATTACK, 40, 44, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 31, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(1));
+		reach(engine, engine.active(Plan.AFK));
+		assertNull(engine.active(Plan.AFK));
+
+		engine.switchMethod(Skill.ATTACK, Plan.AFK);
+
+		Goal afk = engine.active(Plan.AFK);
+		assertNotNull(afk);
+		assertEquals(Skill.ATTACK, afk.skill);
+		assertEquals(Plan.AFK, afk.method);
+		assertNull(engine.active(Plan.ACTIVE));
+		assertFalse(engine.plan().complete());
+	}
+
+	@Test
+	public void switchingToTheSameMethodOrAnUnknownSkillDoesNothing()
+	{
+		want(Skill.ATTACK, 40, 44, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 33, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		String active = engine.active(Plan.ACTIVE).id;
+		String afk = engine.active(Plan.AFK).id;
+
+		engine.switchMethod(Skill.ATTACK, Plan.ACTIVE);
+		engine.switchMethod(Skill.MINING, Plan.AFK);
+		engine.switchMethod(Skill.ATTACK, "SOMETHING");
+
+		assertEquals(active, engine.active(Plan.ACTIVE).id);
+		assertEquals(afk, engine.active(Plan.AFK).id);
+		assertEquals(Plan.ACTIVE, engine.plan().method.get("ATTACK"));
+	}
+
+	@Test
 	public void aMethodWithoutGoalsLeftShowsNoGoal()
 	{
 		want(Skill.ATTACK, 40, 41, Plan.ACTIVE);

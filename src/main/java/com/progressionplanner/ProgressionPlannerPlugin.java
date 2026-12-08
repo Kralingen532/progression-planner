@@ -418,6 +418,14 @@ public class ProgressionPlannerPlugin extends Plugin
 		onClientThread(() -> goals.replaceWith(id, step));
 	}
 
+	/**
+	 * Trains a skill of the plan the other way from now on (Active or AFK).
+	 */
+	void switchMethod(Skill skill, String method)
+	{
+		onClientThread(() -> goals.switchMethod(skill, method));
+	}
+
 	void removeGoal(String id)
 	{
 		onClientThread(() -> goals.remove(id));
@@ -768,6 +776,8 @@ public class ProgressionPlannerPlugin extends Plugin
 			config.infoBottomLeft(), config.infoBottomRight()};
 		data.barLabel = config.barLabel();
 		data.levelMarkers = config.levelMarkers();
+		data.roundedTime = config.timeLeftFormat() == ProgressionPlannerConfig.TimeFormat.ROUNDED;
+		data.upcomingShown = Math.max(1, Math.min(Plan.MAX_UPCOMING, config.upcomingShown()));
 		data.showPlanProgress = config.showPlanProgress();
 		data.showSkillOverview = config.showSkillOverview();
 		data.showUpcoming = config.showUpcoming();
