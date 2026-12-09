@@ -47,7 +47,8 @@ final class WomView
 		"Prayer", "Magic", "Cooking", "Woodcutting", "Fletching", "Fishing", "Firemaking", "Crafting", "Smithing",
 		"Mining", "Herblore", "Agility", "Thieving", "Slayer", "Farming", "Runecrafting", "Hunter", "Construction",
 		"Sailing"};
-	private static final String[] PERIODS = {"Day", "Week", "Month", "Year"};
+	private static final String[] PERIODS = {"Day", "Week", "Month", "3 months", "Year"};
+	private static final String CUSTOM = "Custom...";
 
 	private final ProgressionPlannerPlugin plugin;
 	private final SkillIconManager icons;
@@ -219,15 +220,38 @@ final class WomView
 		Ui.addSection(column, Ui.header("XP gained per skill"));
 		JComboBox<String> skill = new JComboBox<>(SKILLS);
 		skill.setSelectedItem(shownName(data.chartSkill, SKILLS));
-		JComboBox<String> period = new JComboBox<>(PERIODS);
-		period.setSelectedItem(shownName(data.chartPeriod, PERIODS));
-		Runnable choose = () -> plugin.showChart(((String) skill.getSelectedItem()).toLowerCase(EN),
-			((String) period.getSelectedItem()).toLowerCase(EN));
+		// Wise Old Man's periods, three months, the custom period when one is chosen, and "Custom..." to choose one
+		List<String> periods = new ArrayList<>(List.of(PERIODS));
+		boolean custom = data.chartPeriod != null && data.chartPeriod.startsWith(WiseOldMan.DAYS_PREFIX);
+		if (custom)
+		{
+			periods.add(periodName(data.chartPeriod));
+		}
+		periods.add(CUSTOM);
+		JComboBox<String> period = new JComboBox<>(periods.toArray(new String[0]));
+		period.setSelectedItem(periodName(data.chartPeriod));
+		period.setToolTipText("The time the chart covers; Custom... for the last number of days you choose");
+		Runnable choose = () ->
+		{
+			String chosen = (String) period.getSelectedItem();
+			String key = periodKey(chosen, data.chartPeriod);
+			if (CUSTOM.equals(chosen))
+			{
+				key = askDays(period, data.chartPeriod);
+				if (key == null)
+				{
+					// Cancelled: back to what was shown
+					period.setSelectedItem(periodName(data.chartPeriod));
+					return;
+				}
+			}
+			plugin.showChart(((String) skill.getSelectedItem()).toLowerCase(EN), key);
+		};
 		skill.addActionListener(e -> choose.run());
 		period.addActionListener(e -> choose.run());
 		// Small drop-downs, so both fit next to each other in the panel
 		skill.setPrototypeDisplayValue("Woodcut");
-		period.setPrototypeDisplayValue("Month");
+		period.setPrototypeDisplayValue("3 months");
 		JPanel card = Ui.card(Ui.columns(skill, period));
 		column.add(card);
 
@@ -249,6 +273,57 @@ final class WomView
 		long gained = points.get(points.size() - 1).xp - points.get(0).xp;
 		card.add(Ui.label("+" + Ui.shortNumber(gained) + " XP", Font.BOLD, 1f, Color.WHITE, SwingConstants.LEFT));
 		card.add(new LineChart(points, data.chartPeriod));
+	}
+
+	/**
+	 * How a chart period is shown: "Week", "3 months", "Last 45 days".
+	 */
+	static String periodName(String period)
+	{
+		if (WiseOldMan.THREE_MONTHS.equals(period))
+		{
+			return "3 months";
+		}
+		if (period != null && period.startsWith(WiseOldMan.DAYS_PREFIX))
+		{
+			int days = WiseOldMan.customDays(period);
+			return "Last " + days + (days == 1 ? " day" : " days");
+		}
+		return shownName(period, PERIODS);
+	}
+
+	/**
+	 * The chart period of a shown name ("3 months" is "3months", "Week" is "week").
+	 */
+	static String periodKey(String shown, String current)
+	{
+		if ("3 months".equals(shown))
+		{
+			return WiseOldMan.THREE_MONTHS;
+		}
+		if (shown != null && shown.startsWith("Last "))
+		{
+			return current;
+		}
+		return shown == null ? "week" : shown.toLowerCase(EN);
+	}
+
+	/**
+	 * Asks for the number of days of a custom period; null when cancelled.
+	 */
+	private static String askDays(java.awt.Component parent, String current)
+	{
+		int now = current != null && current.startsWith(WiseOldMan.DAYS_PREFIX) ? WiseOldMan.customDays(current) : 90;
+		javax.swing.JSpinner days = new javax.swing.JSpinner(
+			new javax.swing.SpinnerNumberModel(now, 1, WiseOldMan.MAX_DAYS, 1));
+		int answer = javax.swing.JOptionPane.showConfirmDialog(parent,
+			new Object[]{"Show the XP gained in the last how many days?", days}, "Custom period",
+			javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.PLAIN_MESSAGE);
+		if (answer != javax.swing.JOptionPane.OK_OPTION)
+		{
+			return null;
+		}
+		return WiseOldMan.DAYS_PREFIX + days.getValue();
 	}
 
 	private static String shownName(String name, String[] choices)

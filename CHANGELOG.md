@@ -32,15 +32,19 @@ Ideas for a later version. Nothing here is promised.
 - Plan overview (setting "Plan overview" in Plan tab: Off, Compact or Extended).
   - Compact (the default): under the plan's name, how far the plan is, the goals reached, the next quest or diary and
     the last thing reached.
-  - Extended: an Overview part in place of Plan progress, with levels gained, goals reached, skills done, the start
-    date, the time left, the next checkpoints and the last three things reached (goals, quests and diaries).
+  - Extended: an Overview part in place of Plan progress: levels gained, goals reached, skills done, the start date
+    and the time remaining in a framed list with icons, and under it the next checkpoints and the last three things
+    reached (goals, quests and diaries).
 - Checkpoints: a plan made from a quest, diary or template remembers them. Its checkpoints are those quests and
   diaries plus every quest still to do before them, as far back as the chain goes. For each one it shows whether its
   levels are ready, how many skills are left, or what has to be done first (a quest, a combat level or quest
   points). At most three are shown: what you can do now first. Items are not checked.
 - Levels / XP switch in Plan progress (and in Overview): count how far the plan is in levels ("64 of 110 levels")
-  or in XP ("2.9M of 9.4M XP"), the default as before. Skills in your plan and the compact overview follow it. The
-  plugin remembers the choice.
+  or in XP ("2.9M of 9.4M XP"), the default as before. The compact overview follows it; Skills in your plan always
+  counts in XP. The plugin remembers the choice.
+- Skills in your plan shows where each skill started and where it goes ("Mining  40 → 70").
+- The settings section "Plan tab" is now "Panel" (it also turns the History tab on or off).
+- WOM tab, XP gained per skill: a 3 months period, and "Custom..." for the last number of days you choose.
 - History tab (next to Plan): your plans per year, newest first: the current one, completed ones (✔) and replaced
   or cleared ones, each with its dates, the goals reached and the levels gained. Click a plan to see its goals.
   Goals from before this version are under "Earlier goals". A total at the bottom. The Completed list moved from
@@ -50,8 +54,6 @@ Ideas for a later version. Nothing here is promised.
   templates, levels for a quest, levels for a diary, or your own plan. Each opens New plan with that choice.
 - One Plan menu at the bottom of the panel instead of three buttons: New plan, Saved plans, Save current plan,
   Rename plan and Clear plan.
-- Settings: a closed "Advanced" section with the info labels, the progress bar label, the level markers and the
-  on-screen tracker lines; "Plan tab" is now "Panel"; the Overlay section is gone (its menu option is under Tracker).
 - Hover over a goal's progress bar to see its XP now and needed, what is left in XP and levels, and when it started.
 - The checkpoints show the game's own quest icon (blue) and achievement diary icon (green).
 - Hover over a goal's name to see which quests and diaries of the plan it counts toward.

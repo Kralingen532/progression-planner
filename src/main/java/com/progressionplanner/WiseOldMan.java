@@ -158,13 +158,56 @@ final class WiseOldMan
 		String period)
 	{
 		return send(http, gson, API + "/players/" + encode(username) + "/snapshots/timeline?metric=" + skill
-			+ "&period=" + period)
+			+ timeRange(period, Instant.now()))
 			.thenApply(timeline -> timeline.ok ? readTimeline(timeline.json) : null)
 			.exceptionally(e ->
 			{
 				log.debug("Wise Old Man chart request failed", e);
 				return null;
 			});
+	}
+
+	// The chart's own periods beyond Wise Old Man's: three months, and the last N days ("days:45")
+	static final String THREE_MONTHS = "3months";
+	static final String DAYS_PREFIX = "days:";
+	static final int MAX_DAYS = 3650;
+
+	/**
+	 * The time range of a chart as query parameters: Wise Old Man's own period ("&period=week"), or a start and an
+	 * end date for three months or the last N days (Wise Old Man takes either a period or both dates).
+	 */
+	static String timeRange(String period, Instant now)
+	{
+		Instant start;
+		if (THREE_MONTHS.equals(period))
+		{
+			start = now.atZone(java.time.ZoneOffset.UTC).minusMonths(3).toInstant();
+		}
+		else if (period != null && period.startsWith(DAYS_PREFIX))
+		{
+			start = now.minus(java.time.Duration.ofDays(customDays(period)));
+		}
+		else
+		{
+			return "&period=" + period;
+		}
+		return "&startDate=" + encode(start.toString()) + "&endDate=" + encode(now.toString());
+	}
+
+	/**
+	 * The number of days of a custom period ("days:45" is 45), between 1 and MAX_DAYS.
+	 */
+	static int customDays(String period)
+	{
+		try
+		{
+			int days = Integer.parseInt(period.substring(DAYS_PREFIX.length()).trim());
+			return Math.max(1, Math.min(MAX_DAYS, days));
+		}
+		catch (RuntimeException e)
+		{
+			return 90;
+		}
 	}
 
 	private static final class Reply

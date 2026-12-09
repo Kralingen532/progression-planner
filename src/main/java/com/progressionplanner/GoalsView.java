@@ -7,6 +7,7 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -343,7 +344,8 @@ final class GoalsView
 	// ------------------------------------------------------------------ time estimates
 
 	/**
-	 * Every skill of the plan: the level wanted, and a bar of how much of its XP is done.
+	 * Every skill of the plan: the level it started at and the level wanted ("Mining  40 → 70"), and a bar of how much
+	 * of that XP is done. Always in XP, whatever the Levels / XP switch of plan progress shows.
 	 */
 	private JPanel skillOverview(PanelData data)
 	{
@@ -356,11 +358,7 @@ final class GoalsView
 			int targetXp = Experience.getXpForLevel(entry.getValue());
 			int now = Math.max(startXp, data.skillXp.getOrDefault(skill, startXp));
 			int from = start == null ? 1 : start;
-			int level = Math.min(entry.getValue(), Experience.getLevelForXp(now));
-			// In levels or in XP, like plan progress
-			double done = data.progressInLevels
-				? (entry.getValue() <= from ? 1 : (level - from) / (double) (entry.getValue() - from))
-				: (targetXp <= startXp ? 1 : Math.min(1, (now - startXp) / (double) (targetXp - startXp)));
+			double done = targetXp <= startXp ? 1 : Math.min(1, (now - startXp) / (double) (targetXp - startXp));
 
 			JPanel row = new JPanel(new BorderLayout(6, 0));
 			row.setOpaque(false);
@@ -370,8 +368,11 @@ final class GoalsView
 
 			JPanel text = new JPanel(new BorderLayout(4, 0));
 			text.setOpaque(false);
-			text.add(Ui.label(Plan.name(skill) + "  " + entry.getValue(), Font.PLAIN,
-				-1f, Color.WHITE, SwingConstants.LEFT), BorderLayout.CENTER);
+			JLabel name = Ui.label(Plan.name(skill) + "  " + from + " " + Ui.ARROW + " " + entry.getValue(),
+				Font.PLAIN, -1f, Color.WHITE, SwingConstants.LEFT);
+			name.setToolTipText(Plan.name(skill) + ": from level " + from + " (where the plan started) to level "
+				+ entry.getValue() + ", measured in XP");
+			text.add(name, BorderLayout.CENTER);
 			text.add(Ui.label(done >= 1 ? "Done" : (int) Math.floor(done * 100) + "%", Font.PLAIN, -1.5f,
 				done >= 1 ? Ui.GREEN : Ui.DIM, SwingConstants.RIGHT), BorderLayout.EAST);
 			text.add(new SkillBar(done, GoalCard.barColor(skill)), BorderLayout.SOUTH);
@@ -629,7 +630,7 @@ final class GoalsView
 				Checkpoints.Checkpoint checkpoint = next.get(0);
 				JLabel line = smallNote("Next: <font color='#" + hex(Color.WHITE) + "'>" + Ui.escape(checkpoint.name())
 					+ "</font> (" + checkpoint.statusText() + ")");
-				line.setToolTipText(checkpoint.details() + ". " + CHECKS);
+				line.setToolTipText(checkpointTooltip(checkpoint));
 				card.add(line);
 			}
 		}
@@ -645,7 +646,12 @@ final class GoalsView
 	 */
 	private static JLabel smallNote(String html)
 	{
-		JLabel label = new JLabel("<html><body style='width: 175px'>" + html + "</body></html>");
+		return smallNote(html, 175);
+	}
+
+	private static JLabel smallNote(String html, int width)
+	{
+		JLabel label = new JLabel("<html><body style='width: " + width + "px'>" + html + "</body></html>");
 		label.setFont(Ui.font(Font.PLAIN, -1.5f));
 		label.setForeground(Ui.DIM);
 		return label;
@@ -695,74 +701,170 @@ final class GoalsView
 		}
 
 		JPanel card = Ui.card();
-		card.add(spread(Ui.label("Plan", Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT),
-			Ui.label(estimate.percent + "%", Font.PLAIN, -1f, Color.WHITE, SwingConstants.RIGHT)));
+		card.add(spread(Ui.label("Plan", Font.BOLD, 0f, Color.WHITE, SwingConstants.LEFT),
+			Ui.label(estimate.percent + "%", Font.BOLD, 0f, Color.WHITE, SwingConstants.RIGHT)));
 		card.add(new SkillBar(estimate.percent / 100.0, Ui.ORANGE, 6));
 		card.add(Ui.label(estimate.amountText(), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
 		card.add(modeSwitch(data));
-		card.add(fact("Levels gained", "+" + gained));
-		card.add(fact("Goals reached", goals[0] + " / " + goals[1]));
-		card.add(fact("Skills done", done + " / " + targets.size()));
+
+		// The facts in a framed box with an icon each: what is done above the line, time below it
+		JPanel facts = box();
+		facts.add(fact(OverviewIcons.LEVELS, "Levels gained", "+" + gained));
+		facts.add(fact(OverviewIcons.GOALS, "Goals reached", goals[0] + " / " + goals[1]));
+		facts.add(fact(OverviewIcons.SKILLS, "Skills done", done + " / " + targets.size()));
+		facts.add(divider());
 		if (data.plan.createdAt > 0)
 		{
-			card.add(fact("Started", day(data.plan.createdAt)));
+			facts.add(fact(OverviewIcons.STARTED, "Started", day(data.plan.createdAt)));
 		}
 		if (data.showPlanProgress)
 		{
-			// The time in line with the facts above; with skills not measured yet, for how many it counts
-			card.add(fact("Time remaining", estimate.hours > 0 ? duration(estimate.hours) : "not known yet"));
+			facts.add(fact(OverviewIcons.TIME, "Time remaining",
+				estimate.hours > 0 ? duration(estimate.hours) : "not known yet"));
 			if (!estimate.unknown.isEmpty() && estimate.hours > 0)
 			{
-				card.add(fact("Measured", estimate.measured + " of " + (estimate.measured + estimate.unknown.size())
-					+ " skills"));
-			}
-			if (estimate.unknownText() != null)
-			{
-				card.add(smallNote(Ui.escape(estimate.unknownText())));
+				facts.add(fact(OverviewIcons.MEASURED, "Measured", estimate.measured + " of "
+					+ (estimate.measured + estimate.unknown.size()) + " skills"));
 			}
 		}
+		card.add(facts);
+		// Skills without an XP/hr yet, in a box of their own
+		if (data.showPlanProgress && estimate.unknownText() != null)
+		{
+			JPanel info = box();
+			JPanel line = new JPanel(new BorderLayout(6, 0));
+			line.setOpaque(false);
+			JLabel icon = new JLabel(OverviewIcons.INFO);
+			icon.setVerticalAlignment(SwingConstants.TOP);
+			line.add(icon, BorderLayout.WEST);
+			line.add(smallNote(Ui.escape(estimate.unknownText()), 130), BorderLayout.CENTER);
+			info.add(line);
+			card.add(info);
+		}
 
+		JPanel column = Ui.column();
+		column.add(card);
 		if (!data.checkpoints.isEmpty())
 		{
-			card.add(divider());
-			JLabel title = Ui.label("Next checkpoints", Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT);
-			title.setToolTipText(CHECKS);
-			card.add(title);
+			JPanel checkpoints = listCard("Next checkpoints", CHECKS);
 			if (data.checkpoints.size() > Checkpoints.SHOWN)
 			{
-				card.add(Ui.label(readyText(data), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
+				checkpoints.add(listRow(Ui.label(readyText(data), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT)));
 			}
 			List<Checkpoints.Checkpoint> next = Checkpoints.next(data.checkpoints, Checkpoints.SHOWN);
 			if (next.isEmpty())
 			{
-				card.add(Ui.label("Every quest and diary done", Font.PLAIN, -1.5f, Ui.GREEN, SwingConstants.LEFT));
+				checkpoints.add(listRow(Ui.label("Every quest and diary done", Font.PLAIN, -1.5f, Ui.GREEN,
+					SwingConstants.LEFT)));
 			}
 			for (Checkpoints.Checkpoint checkpoint : next)
 			{
-				card.add(checkpointRow(checkpoint));
+				checkpoints.add(listRow(checkpointRow(checkpoint)));
 			}
+			Ui.addSection(column, checkpoints);
 		}
 
 		List<Reached> recent = recentlyReached(data, 3);
 		if (!recent.isEmpty())
 		{
-			card.add(divider());
-			card.add(Ui.label("Recently reached", Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT));
+			JPanel reachedCard = listCard("Recently reached", null);
 			for (Reached reached : recent)
 			{
-				JPanel line = new JPanel(new BorderLayout(4, 0));
+				JPanel line = new JPanel(new BorderLayout(6, 0));
 				line.setOpaque(false);
 				line.add(Ui.symbol("\u2714", -2f, Ui.GREEN), BorderLayout.WEST);
-				JLabel text = Ui.plainLabel(reached.text + Ui.DOT + day(reached.at), Font.PLAIN, -1.5f, Ui.DIM,
-					SwingConstants.LEFT);
+				JLabel text = Ui.plainLabel(reached.text, Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.LEFT);
 				text.setMinimumSize(new Dimension(0, 0));
 				line.add(text, BorderLayout.CENTER);
+				line.add(Ui.label(day(reached.at), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.RIGHT),
+					BorderLayout.EAST);
 				line.setToolTipText(reached.text + Ui.DOT + day(reached.at));
-				card.add(line);
+				reachedCard.add(listRow(line));
 			}
+			Ui.addSection(column, reachedCard);
 		}
+		return column;
+	}
+
+	/**
+	 * The tooltip of a checkpoint: with every level there only that ("You have the levels to start Priest in
+	 * Peril."), otherwise what is still needed.
+	 */
+	static String checkpointTooltip(Checkpoints.Checkpoint checkpoint)
+	{
+		if (checkpoint.status == Checkpoints.Status.READY)
+		{
+			return "You have the levels to start " + checkpoint.name() + (checkpoint.withBoost ? " (with a boost)" : "")
+				+ ".";
+		}
+		return checkpoint.details() + ".";
+	}
+
+	/**
+	 * A framed box inside a card, a shade darker, with rounded corners.
+	 */
+	private static JPanel box()
+	{
+		JPanel box = new JPanel(new net.runelite.client.ui.DynamicGridLayout(0, 1, 0, 3))
+		{
+			@Override
+			protected void paintComponent(Graphics g)
+			{
+				Graphics2D g2 = (Graphics2D) g.create();
+				g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+					java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+				g2.setColor(BOX);
+				g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 6, 6);
+				g2.setColor(Ui.BORDER);
+				g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 6, 6);
+				g2.dispose();
+			}
+		};
+		box.setOpaque(false);
+		box.setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 6));
+		return box;
+	}
+
+	// The background of a framed box: a shade darker than a card
+	private static final Color BOX = new Color(0x1E1E1E);
+
+	/**
+	 * A card with a framed title on top and rows under it, each row with a line above it.
+	 */
+	private static JPanel listCard(String title, String tooltip)
+	{
+		JPanel card = new JPanel(new net.runelite.client.ui.DynamicGridLayout(0, 1, 0, 0));
+		card.setBackground(Ui.CARD);
+		card.setBorder(BorderFactory.createLineBorder(Ui.BORDER));
+		JLabel heading = Ui.label(title, Font.BOLD, 0f, Color.WHITE, SwingConstants.LEFT);
+		heading.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Ui.BORDER),
+			BorderFactory.createEmptyBorder(5, 6, 5, 6)));
+		heading.setOpaque(true);
+		heading.setBackground(BOX);
+		if (tooltip != null)
+		{
+			heading.setToolTipText(tooltip);
+		}
+		card.add(heading);
 		return card;
 	}
+
+	/**
+	 * One row of a list card, with a thin line under it.
+	 */
+	private static JComponent listRow(JComponent content)
+	{
+		JPanel row = new JPanel(new BorderLayout());
+		row.setOpaque(false);
+		row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE),
+			BorderFactory.createEmptyBorder(4, 6, 4, 6)));
+		row.add(content, BorderLayout.CENTER);
+		row.setToolTipText(content.getToolTipText());
+		return row;
+	}
+
+	// The line between the rows of a list card
+	private static final Color LINE = new Color(0x2E2E2E);
 
 	/**
 	 * One checkpoint: a Q or D badge, the name, and its status in colour (green ready, red needed first).
@@ -793,7 +895,7 @@ final class GoalsView
 		Color color = checkpoint.status == Checkpoints.Status.READY ? Ui.GREEN
 			: checkpoint.status == Checkpoints.Status.DO_FIRST ? Ui.RED : Ui.DIM;
 		row.add(Ui.label(checkpoint.statusText(), Font.PLAIN, -1.5f, color, SwingConstants.RIGHT), BorderLayout.EAST);
-		row.setToolTipText(checkpoint.details() + ". " + CHECKS);
+		row.setToolTipText(checkpointTooltip(checkpoint));
 		for (Component child : row.getComponents())
 		{
 			((JComponent) child).setToolTipText(row.getToolTipText());
@@ -842,12 +944,21 @@ final class GoalsView
 	/**
 	 * A caption and its value on one line, like "Levels gained   +23".
 	 */
-	private static JPanel fact(String caption, String value)
+	private static final int FACT_CAPTION = 84;
+
+	private static JPanel fact(OverviewIcons icon, String caption, String value)
 	{
-		JPanel row = new JPanel(new GridLayout(1, 2, 4, 0));
+		JPanel row = new JPanel(new BorderLayout(6, 0));
 		row.setOpaque(false);
-		row.add(Ui.label(caption, Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
-		row.add(Ui.label(value, Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.LEFT));
+		row.add(new JLabel(icon), BorderLayout.WEST);
+		JPanel text = new JPanel(new BorderLayout(4, 0));
+		text.setOpaque(false);
+		JLabel name = Ui.label(caption, Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT);
+		// Room for the longest caption ("Time remaining"), so the values line up
+		name.setPreferredSize(new Dimension(FACT_CAPTION, name.getPreferredSize().height));
+		text.add(name, BorderLayout.WEST);
+		text.add(Ui.label(value, Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.LEFT), BorderLayout.CENTER);
+		row.add(text, BorderLayout.CENTER);
 		return row;
 	}
 

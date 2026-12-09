@@ -156,12 +156,12 @@ public interface ProgressionPlannerConfig extends Config
 	String trackerSection = "tracker";
 
 	@ConfigSection(
-		name = "Advanced",
-		description = "What the goal cards and the on-screen tracker show; most players never need to change these",
-		position = 45,
+		name = "Overlay",
+		description = "Your goals on the game screen, like the XP Tracker's on-screen tracker",
+		position = 40,
 		closedByDefault = true
 	)
-	String advancedSection = "advanced";
+	String overlaySection = "overlay";
 
 	@ConfigSection(
 		name = "Experimental",
@@ -415,8 +415,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "infoTopLeft",
 		name = "Top-left info label",
 		description = "What the goal card shows top left",
-		position = 1,
-		section = advancedSection
+		position = 3,
+		section = trackerSection
 	)
 	default InfoLabel infoTopLeft()
 	{
@@ -427,8 +427,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "infoTopRight",
 		name = "Top-right info label",
 		description = "What the goal card shows top right",
-		position = 2,
-		section = advancedSection
+		position = 4,
+		section = trackerSection
 	)
 	default InfoLabel infoTopRight()
 	{
@@ -439,8 +439,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "infoBottomLeft",
 		name = "Bottom-left info label",
 		description = "What the goal card shows bottom left",
-		position = 3,
-		section = advancedSection
+		position = 5,
+		section = trackerSection
 	)
 	default InfoLabel infoBottomLeft()
 	{
@@ -451,8 +451,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "infoBottomRight",
 		name = "Bottom-right info label",
 		description = "What the goal card shows bottom right",
-		position = 4,
-		section = advancedSection
+		position = 6,
+		section = trackerSection
 	)
 	default InfoLabel infoBottomRight()
 	{
@@ -463,8 +463,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "barLabel",
 		name = "Progress bar label",
 		description = "What the middle of the progress bar shows while the tracker runs (\"Paused\" when it does not)",
-		position = 5,
-		section = advancedSection
+		position = 7,
+		section = trackerSection
 	)
 	default InfoLabel barLabel()
 	{
@@ -489,8 +489,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "levelMarkers",
 		name = "Show intermediate level markers",
 		description = "For goals over more than one level: a mark in the bar at every level in between",
-		position = 6,
-		section = advancedSection
+		position = 9,
+		section = trackerSection
 	)
 	default boolean levelMarkers()
 	{
@@ -505,8 +505,8 @@ public interface ProgressionPlannerConfig extends Config
 		description = "Right-click a skill with a goal in the skills tab to add its goal to the game screen "
 			+ "(Add to canvas), or remove it. Right-clicking a goal in the panel does the same. "
 			+ "After logging out the game screen is empty again.",
-		position = 10,
-		section = trackerSection
+		position = 1,
+		section = overlaySection
 	)
 	default boolean canvasMenu()
 	{
@@ -517,8 +517,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "overlayLeftLabel",
 		name = "On-screen tracker display mode (top)",
 		description = "What a goal on the game screen shows on its top line",
-		position = 7,
-		section = advancedSection
+		position = 2,
+		section = overlaySection
 	)
 	default InfoLabel overlayLeftLabel()
 	{
@@ -529,8 +529,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "overlayRightLabel",
 		name = "On-screen tracker display mode (bottom)",
 		description = "What a goal on the game screen shows on its bottom line",
-		position = 8,
-		section = advancedSection
+		position = 3,
+		section = overlaySection
 	)
 	default InfoLabel overlayRightLabel()
 	{

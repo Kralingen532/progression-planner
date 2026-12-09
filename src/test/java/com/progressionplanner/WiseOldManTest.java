@@ -57,4 +57,23 @@ public class WiseOldManTest
 		assertEquals(0, WiseOldMan.readGain("day", json(
 			"{\"data\": {\"skills\": {\"overall\": {\"experience\": {\"gained\": -5}}}}}")).xp);
 	}
+
+	@Test
+	public void chartPeriodsBeyondWiseOldMansOwnUseDates()
+	{
+		java.time.Instant now = java.time.Instant.parse("2026-12-09T12:00:00Z");
+		org.junit.Assert.assertEquals("&period=week", WiseOldMan.timeRange("week", now));
+		org.junit.Assert.assertEquals("&startDate=2026-09-09T12%3A00%3A00Z&endDate=2026-12-09T12%3A00%3A00Z",
+			WiseOldMan.timeRange(WiseOldMan.THREE_MONTHS, now));
+		org.junit.Assert.assertEquals("&startDate=2026-11-24T12%3A00%3A00Z&endDate=2026-12-09T12%3A00%3A00Z",
+			WiseOldMan.timeRange("days:15", now));
+		// Out of range or unreadable: kept within 1 to 3650 days, or 90
+		org.junit.Assert.assertEquals(1, WiseOldMan.customDays("days:0"));
+		org.junit.Assert.assertEquals(3650, WiseOldMan.customDays("days:99999"));
+		org.junit.Assert.assertEquals(90, WiseOldMan.customDays("days:x"));
+		org.junit.Assert.assertEquals("Last 15 days", WomView.periodName("days:15"));
+		org.junit.Assert.assertEquals("3 months", WomView.periodName(WiseOldMan.THREE_MONTHS));
+		org.junit.Assert.assertEquals(WiseOldMan.THREE_MONTHS, WomView.periodKey("3 months", "week"));
+		org.junit.Assert.assertEquals("year", WomView.periodKey("Year", "week"));
+	}
 }

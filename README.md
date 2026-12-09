@@ -77,8 +77,9 @@ never comes twice in a row while another one is left.
 
 - **Compact** (the default): how much of the plan is done, the goals reached, the next quest or diary of the plan and
   the last thing you reached.
-- **Extended**: an **Overview** part instead of Plan progress, with levels gained, goals reached, skills done, the
-  start date, the time remaining, the next [checkpoints](#checkpoints) and the last three things you reached.
+- **Extended**: an **Overview** part instead of Plan progress: levels gained, goals reached, skills done, the start
+  date and the time remaining, and under it the next [checkpoints](#checkpoints) and the last three things you
+  reached.
 - **Off**: only the name.
 
 Click the header of Overview, Plan progress, Skills in your plan or Upcoming goals to fold that part away, and click it
@@ -109,7 +110,8 @@ long the rest will take at your usual XP per hour. Skills you have not trained y
 yet"). The plugin remembers your XP per hour per skill between sessions (only the last 10 hours of training count, so
 it follows when you switch to a faster method).
 
-**Skills in your plan** – every skill of your plan with the level you want and a bar of how much of it is done.
+**Skills in your plan** – every skill of your plan from the level it started at to the level you want ("Mining
+40 → 70"), with a bar of how much of that XP is done.
 
 **Upcoming goals** – the next goal of every skill, in two lists: Active and AFK. Each list shows the first three (a
 setting, from 1 up to all); **Show more** shows the rest. **Drag** a goal up or down to change the order, or
@@ -175,7 +177,8 @@ Off by default. Turn on **Wise Old Man** in the settings to get a WOM tab with:
 
 - your account type, efficient hours played (EHP) and time to max
 - **Nearest 99s**: the three skills closest to 99 (from your own levels)
-- **XP gained per skill**: a chart of the XP gained in any skill over a day, week, month or year
+- **XP gained per skill**: a chart of the XP gained in any skill over a day, week, month, 3 months or year, or the
+  last number of days you choose (**Custom...**)
 - **Gained**: your overall XP gained per day, week, month and year
 - a button to open your profile on wiseoldman.net
 
@@ -201,9 +204,12 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 | Panel | Show History tab | Shows or hides the History tab |
 | Tracker | Pause tracking after | Minutes without XP before a tracker pauses (default 1, 0 = never) |
 | Tracker | Pause on logout | Pauses every tracker when you log out |
+| Tracker | Info labels (4) | What the goal cards show |
+| Tracker | Progress bar label | What the middle of the bar shows |
 | Tracker | Time left | Exact (like the XP Tracker) or Rounded to whole hours or days |
-| Tracker | Add skill tab canvas menu option | The Add to canvas option in the skills tab |
-| Advanced | Info labels (4), progress bar label, level markers, on-screen tracker lines | What the goal cards and the on-screen tracker show |
+| Tracker | Show intermediate level markers | A mark in the bar at every level in between |
+| Overlay | Add skill tab canvas menu option | The Add to canvas option in the skills tab |
+| Overlay | On-screen tracker display mode (top / bottom) | The two lines of the on-screen tracker |
 | Experimental | Count stat boosts | Quest and diary goals: lower boostable requirements by a common boost |
 
 ## Good to know
@@ -219,11 +225,28 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 
 ### 1.1.0
 
-- Plan overview (Compact or Extended), checkpoints for the quests and diaries of a plan, and a History tab with your
-  plans per year.
-- Quick start without a plan, one Plan menu at the bottom, and a Levels / XP switch for plan progress.
-- Switch a skill between Active and AFK; choose how many upcoming goals show and how the time left is written.
-- Labels on the goal cards are no longer cut off, and the plan's time estimate no longer changes all the time.
+New:
+
+- **Plan overview** under the plan's name: Compact (progress, goals reached, next quest or diary, last thing
+  reached) or Extended (levels gained, goals reached, skills done, start date, time remaining). Can be turned off.
+- **Checkpoints**: a plan made from a quest, diary or template shows which of them (and of the quests before them)
+  have their levels ready, how many skills are left, or what has to be done first. Optional pop-up when a level-up
+  gives you every level for one.
+- **History tab**: your plans per year, completed or replaced, with their goals and the levels gained. The Completed
+  list moved here.
+- **Quick start** when you have no plan, and one **Plan menu** at the bottom of the panel.
+- **Levels / XP switch** for plan progress.
+- **Switch to AFK / Active**: right-click a goal or an upcoming goal to train that skill the other way from now on.
+- **Skills in your plan** shows where each skill started and where it goes ("Mining 40 → 70").
+- Hover over a goal's progress bar for its XP, or over its name for the quests and diaries it counts toward.
+- New settings: Upcoming goals shown (default 3), Time left (exact or rounded), Plan overview, Levels ready pop-up.
+  "Levels per skill goal" now goes up to 98.
+- WOM tab: XP gained per skill over 3 months, or the last number of days you choose.
+
+Fixed:
+
+- Labels on the goal cards are no longer cut off.
+- The plan's time estimate is rounded, so it no longer changes all the time.
 
 ### 1.0.0
 
