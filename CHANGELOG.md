@@ -19,8 +19,8 @@ Ideas for a later version. Nothing here is promised.
   of a started but unfinished quest stay in the plan and the checkpoints.
 - WOM tab: when you switch accounts while Wise Old Man data is still loading, the new account's data is loaded right
   after. Data that arrives after Wise Old Man was switched off is no longer kept.
-- Saving when RuneLite closes now happens on the client thread, never at the same moment as a game tick changes the
-  goals.
+- Saving when RuneLite closes or the plugin is turned off now happens on the client thread, never at the same moment
+  as a game tick changes the goals.
 - The quest data tool writes the Quest Helper commit it used into the data, and can make the same data again from
   that commit.
 

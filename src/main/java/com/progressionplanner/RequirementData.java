@@ -13,6 +13,8 @@ import net.runelite.api.gameval.VarbitID;
  * (e.g. Falador Medium needs 47 Farming for an ironman to grow a watermelon). Prerequisites are RuneLite quest names,
  * with "~" when the quest only has to be started. The two numbers are the combat level and quest points needed
  * (0: none).
+ *
+ * Quest Helper commit: 077d2357b4bdecf3ac7960d8ae8f02e277e4954f
  */
 final class RequirementData
 {

@@ -159,6 +159,8 @@ public class ProgressionPlannerPlugin extends Plugin
 	private WomController wom;
 	// The other parts of the Plan tab that are folded away
 	private final Set<String> collapsed = ConcurrentHashMap.newKeySet();
+	// Counts starts and stops, so saving after a stop does not empty the data of a new start
+	private volatile int runs;
 	// Whether to say in the chat, at the next login, that the plugin was updated
 	private volatile boolean updateNotice;
 	// The order of the parts of the Plan tab
@@ -192,6 +194,7 @@ public class ProgressionPlannerPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		runs++;
 		store = new DataStore(configManager, gson, CONFIG_GROUP);
 		goals = new GoalEngine(store, skillXp);
 		goals.setOnReached(this::celebrate);
@@ -248,9 +251,6 @@ public class ProgressionPlannerPlugin extends Plugin
 	@Override
 	protected void shutDown()
 	{
-		goals.flush();
-		saveRates();
-		saveSessions();
 		clientToolbar.removeNavigation(navButton);
 		overlayManager.remove(overlay);
 		overlayManager.remove(popup);
@@ -259,13 +259,27 @@ public class ProgressionPlannerPlugin extends Plugin
 		planSnapshot = null;
 		navButton = null;
 		panel = null;
-		goals.clear();
-		rates.load(null);
-		counted.clear();
 		wom.clear();
-		skillXp.clear();
-		sessions.clear();
 		canvasSkills.clear();
+		// The goals, rates and trackers are changed on the client thread, so they are saved and emptied there too
+		// (never while a game tick changes them). If the plugin is started again before that runs, the new start
+		// keeps its data: only the save happens then.
+		GoalEngine stopped = goals;
+		int run = ++runs;
+		clientThread.invoke(() ->
+		{
+			stopped.flush();
+			saveRates();
+			saveSessions();
+			if (run == runs)
+			{
+				stopped.clear();
+				rates.load(null);
+				counted.clear();
+				skillXp.clear();
+				sessions.clear();
+			}
+		});
 	}
 
 	// ------------------------------------------------------------------ events

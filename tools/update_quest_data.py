@@ -215,12 +215,24 @@ def commit_of(folder):
 
 
 def with_commit(text, commit):
-	"""Writes the Quest Helper commit used into RequirementData's comment (replacing the one there)."""
-	line = ' * Quest Helper commit: %s\n' % (commit or 'unknown (not a git checkout)')
-	if re.search(r'^ \* Quest Helper commit: .*\n', text, re.M):
-		return re.sub(r'^ \* Quest Helper commit: .*\n', line, text, count=1, flags=re.M)
-	end = text.index(' */\nfinal class RequirementData')
-	return text[:end] + ' *\n' + line + text[end:]
+	"""Writes the Quest Helper commit used into RequirementData's class comment: replaces the line when it is there,
+	adds it at the end of the comment when it is not (and adds a comment when the class has none)."""
+	newline = '\r\n' if '\r\n' in text else '\n'
+	line = ' * Quest Helper commit: %s' % (commit or 'unknown (not a git checkout)')
+	existing = re.compile(r'^[ \t]*\* Quest Helper commit: [^\r\n]*', re.M)
+	if existing.search(text):
+		return existing.sub(lambda m: line, text, count=1)
+	declaration = re.search(r'^(?:@\w+[^\r\n]*\r?\n)*(?:public\s+)?(?:final\s+)?class\s+RequirementData\b', text, re.M)
+	if not declaration:
+		sys.exit('Could not find "class RequirementData" to write the Quest Helper commit to')
+	before = text[:declaration.start()]
+	end = before.rstrip().rfind('*/')
+	if end >= 0 and before[end:].strip() == '*/':
+		# The class comment ends right above the class: add the line before its " */"
+		start_of_line = before.rfind('\n', 0, end) + 1
+		return (text[:start_of_line] + ' *' + newline + line + newline + text[start_of_line:])
+	comment = '/**' + newline + line + newline + ' */' + newline
+	return text[:declaration.start()] + comment + text[declaration.start():]
 
 
 def main():
