@@ -29,6 +29,8 @@ final class GoalEngine
 	private final Map<Skill, Integer> skillXp;
 
 	private final List<Goal> goals = new CopyOnWriteArrayList<>();
+	// Plans that are over, oldest first (History tab)
+	private final List<PlanRecord> history = new CopyOnWriteArrayList<>();
 	// Told about every reached goal, and with null when the whole plan is done
 	private Consumer<Goal> onReached = goal ->
 	{
@@ -56,6 +58,8 @@ final class GoalEngine
 		plan = store.loadPlan();
 		goals.clear();
 		goals.addAll(store.loadGoals());
+		history.clear();
+		history.addAll(store.loadHistory());
 		// Goals of older versions (other goal types, skipped or deferred goals) are read as null and dropped, and so
 		// are goals with XP no skill can have (a damaged save): the panel could not show them
 		dirty = goals.removeIf(goal -> goal.status == null || goal.type != Goal.Type.SKILL || goal.skill == null
@@ -97,6 +101,7 @@ final class GoalEngine
 	{
 		plan = null;
 		goals.clear();
+		history.clear();
 		synced = false;
 	}
 
@@ -125,6 +130,10 @@ final class GoalEngine
 		for (Goal goal : goals)
 		{
 			data.goals.add(goal.copy());
+		}
+		for (PlanRecord record : history)
+		{
+			data.history.add(record.copy());
 		}
 		Plan current = plan;
 		data.plan = current == null ? null : snapshot(current);
@@ -205,10 +214,75 @@ final class GoalEngine
 	 */
 	void setPlan(Plan newPlan)
 	{
+		archive(plan, newPlan == null ? PlanRecord.CLEARED : PlanRecord.REPLACED, System.currentTimeMillis());
 		plan = newPlan;
 		goals.removeIf(Goal::isOpen);
 		dirty = true;
 		fillSlots();
+		save();
+	}
+
+	/**
+	 * Puts a plan that is over in the history, with the goals reached in it and the levels they gained. A plan in
+	 * which nothing was reached is left out, so trying a plan for a moment leaves no trace.
+	 */
+	private void archive(Plan old, String outcome, long now)
+	{
+		if (old == null || old.createdAt <= 0)
+		{
+			return;
+		}
+		long end = old.complete() ? old.completedAt : now;
+		// Goals already counted for the plan before (reached in the same moment) are not counted twice
+		long start = old.createdAt;
+		if (!history.isEmpty())
+		{
+			start = Math.max(start, history.get(history.size() - 1).endedAt + 1);
+		}
+		int reached = 0;
+		int levels = 0;
+		for (Goal goal : goals)
+		{
+			if (goal.status == Goal.Status.COMPLETED && goal.completedAt >= start && goal.completedAt <= end)
+			{
+				reached++;
+				levels += Math.max(0, Experience.getLevelForXp(goal.targetXp) - Experience.getLevelForXp(goal.startXp));
+			}
+		}
+		if (reached == 0 && !old.complete())
+		{
+			return;
+		}
+		history.add(new PlanRecord(old.name, Math.min(start, end), end,
+			old.complete() ? PlanRecord.COMPLETED : outcome, reached, levels));
+		while (history.size() > DataStore.MAX_HISTORY)
+		{
+			history.remove(0);
+		}
+		store.saveHistory(history);
+	}
+
+	/**
+	 * Deletes a plan from the history, with the goals reached in it.
+	 */
+	void removeFromHistory(long startedAt, long endedAt)
+	{
+		PlanRecord found = null;
+		for (PlanRecord record : history)
+		{
+			if (record.startedAt == startedAt && record.endedAt == endedAt)
+			{
+				found = record;
+			}
+		}
+		if (found == null)
+		{
+			return;
+		}
+		PlanRecord record = found;
+		history.remove(record);
+		goals.removeIf(goal -> goal.status == Goal.Status.COMPLETED && record.contains(goal.completedAt));
+		store.saveHistory(history);
 		save();
 	}
 
@@ -420,6 +494,36 @@ final class GoalEngine
 	}
 
 	/**
+	 * Notes when quests or diaries of the plan were seen done (for "Recently reached"): its own, and the quests of
+	 * the chain before them that were still to do; each only the first time.
+	 */
+	void markFinished(java.util.Collection<String> done, java.util.Collection<String> chain, long now)
+	{
+		Plan current = plan;
+		if (current == null || current.sources.isEmpty())
+		{
+			return;
+		}
+		// The plan's own quests and diaries, and the quests that were still to do before them
+		java.util.Set<String> watched = new java.util.LinkedHashSet<>(current.sources);
+		watched.addAll(chain);
+		boolean changed = false;
+		for (String key : watched)
+		{
+			if (done.contains(key) && !current.finishedAt.containsKey(key) && Requirements.get(key) != null)
+			{
+				current.finishedAt.put(key, now);
+				changed = true;
+			}
+		}
+		if (changed)
+		{
+			dirty = true;
+			save();
+		}
+	}
+
+	/**
 	 * Trains a skill of the plan the other way from now on: Active becomes AFK or the other way round. Its upcoming
 	 * goals move to the other list in the same order, and an open goal of the skill goes back in front of that list
 	 * with what is left of it: it starts right away when that list has no open goal, otherwise it is next. The goal
@@ -476,6 +580,8 @@ final class GoalEngine
 	void clearHistory()
 	{
 		goals.removeIf(goal -> goal.status == Goal.Status.COMPLETED);
+		history.clear();
+		store.saveHistory(history);
 		save();
 	}
 

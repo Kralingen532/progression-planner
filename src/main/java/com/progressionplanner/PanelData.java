@@ -25,6 +25,8 @@ final class PanelData
 	Plan plan;
 	boolean planComplete;
 	List<Plan.Step> upcoming = new ArrayList<>();
+	// Plans that are over, oldest first (History tab)
+	List<PlanRecord> history = new ArrayList<>();
 	// After this long without XP a skill's tracker pauses
 	long pauseMillis = 60_000L;
 	// Quest and diary goals: lower boostable levels by a common boost
@@ -47,7 +49,16 @@ final class PanelData
 	boolean roundedTime;
 	// Upcoming goals shown per list before "Show more"
 	int upcomingShown = 3;
-	boolean historyCollapsed;
+	// How much the top of the Plan tab tells about the plan ("Plan overview" setting)
+	ProgressionPlannerConfig.Overview overview = ProgressionPlannerConfig.Overview.COMPACT;
+	// The quests and diaries the plan was made for, judged now; empty for a plan of your own
+	List<Checkpoints.Checkpoint> checkpoints = new ArrayList<>();
+	boolean ironman;
+	// Plan progress in levels instead of XP (the Levels / XP switch)
+	boolean progressInLevels;
+	// Whether the game's quest and diary icons are loaded (the checkpoints show them once they are)
+	boolean questIcon;
+	boolean diaryIcon;
 	// The other parts of the Plan tab that are folded away (see GoalsView)
 	final Set<String> collapsed = new HashSet<>();
 	// Parts of the Plan tab that can be turned off in the settings
@@ -81,8 +92,10 @@ final class PanelData
 		}
 		b.append('|').append(planComplete).append(plan == null ? "" : plan.target).append(plan == null ? "" : plan.method)
 			.append(plan == null ? "" : plan.name)
-			.append(historyCollapsed).append(new TreeSet<>(collapsed)).append(canvas).append(pauseMillis).append(questBoosts)
-			.append(Arrays.toString(infoLabels)).append(barLabel).append(levelMarkers).append(roundedTime).append(upcomingShown)
+			.append(new TreeSet<>(collapsed)).append(canvas).append(pauseMillis).append(questBoosts)
+			.append(Arrays.toString(infoLabels)).append(barLabel).append(levelMarkers).append(roundedTime).append(upcomingShown).append(overview).append(questIcon).append(diaryIcon).append(progressInLevels)
+			.append(history.size()).append(history.isEmpty() ? 0 : history.get(history.size() - 1).endedAt)
+			.append(plan == null ? "" : plan.sources.size()).append(plan == null ? "" : plan.finishedAt)
 			.append(showPlanProgress).append(showSkillOverview).append(showUpcoming).append(showCompleted)
 			.append(playerName).append(womLoading).append(womEnabled).append(wom == null ? 0 : wom.fetchedAt)
 			.append(chartSkill).append(chartPeriod).append(chartLoading).append(wom == null ? 0 : wom.charts.size())
@@ -104,6 +117,10 @@ final class PanelData
 			{
 				b.append(goal.id).append(goal.currentXp).append(GoalCard.cardText(goal, this)).append(';');
 			}
+		}
+		for (Checkpoints.Checkpoint checkpoint : checkpoints)
+		{
+			b.append(checkpoint.item.key).append(checkpoint.status).append(checkpoint.details()).append(';');
 		}
 		return b.append('|').append(skillXp).append(roundedRates()).toString();
 	}

@@ -7,8 +7,11 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
+import java.awt.GridLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -69,7 +72,8 @@ final class GoalsView
 	JComponent build(PanelData data)
 	{
 		JPanel list = Ui.column();
-		if (data.plan != null)
+		// With the compact overview the plan's name is in the live part, in one card with the overview
+		if (data.plan != null && !compactShown(data))
 		{
 			list.add(planName(data));
 		}
@@ -77,22 +81,6 @@ final class GoalsView
 		list.add(liveSection);
 		buildLive(liveSection, data);
 
-		// ---- Completed goals, newest first
-		List<Goal> history = data.goals(Goal.Status.COMPLETED);
-		if (data.showCompleted && !history.isEmpty())
-		{
-			history.sort(Comparator.comparingLong((Goal goal) -> goal.completedAt).reversed());
-			Ui.addSection(list, historyHeader("Completed (" + history.size() + ")", data.historyCollapsed, list));
-			if (!data.historyCollapsed)
-			{
-				for (Goal goal : history)
-				{
-					JPanel card = GoalCard.create(goal, data, icons);
-					Ui.attachPopupDeep(card, () -> historyMenu(goal, card));
-					list.add(card);
-				}
-			}
-		}
 		return list;
 	}
 
@@ -131,6 +119,15 @@ final class GoalsView
 	private void buildLive(JPanel list, PanelData data)
 	{
 		lastData = data;
+		boolean planOpen = data.plan != null && !data.planComplete;
+		// ---- The plan's name with the compact overview in the same card
+		if (compactShown(data))
+		{
+			list.add(Ui.header("Current plan"));
+			JPanel card = nameCard(data);
+			compactOverview(data, card);
+			list.add(card);
+		}
 		// ---- Current goals: one active and one AFK goal
 		List<Goal> active = data.activeGoals();
 		if (data.planComplete)
@@ -143,8 +140,8 @@ final class GoalsView
 		}
 		else if (data.plan == null)
 		{
-			// Without a plan there are no goals: only a hint to make one
-			list.add(Ui.card(Ui.note("Make a plan to see your goals here. Use the New plan button below.")));
+			// Without a plan there are no goals: a quick start to make one
+			quickStart(list, data);
 		}
 		for (Goal goal : active)
 		{
@@ -153,9 +150,16 @@ final class GoalsView
 			list.add(card);
 		}
 
-		// ---- Plan progress and the skills of the plan; each can be turned off in the settings
-		boolean planOpen = data.plan != null && !data.planComplete;
-		if (planOpen && data.showPlanProgress)
+		// ---- Overview (extended) in place of Plan progress, then the skills of the plan; each can be turned off
+		if (planOpen && data.overview == ProgressionPlannerConfig.Overview.EXTENDED)
+		{
+			Ui.addSection(list, foldHeader(PROGRESS, "Overview", data));
+			if (!data.collapsed.contains(PROGRESS))
+			{
+				list.add(extendedOverview(data));
+			}
+		}
+		else if (planOpen && data.showPlanProgress)
 		{
 			Ui.addSection(list, foldHeader(PROGRESS, "Plan progress", data));
 			if (!data.collapsed.contains(PROGRESS))
@@ -196,8 +200,16 @@ final class GoalsView
 	 */
 	void openPlanDialog(Component parent, PanelData data)
 	{
+		openPlanDialog(parent, data, PlanDialog.Start.NONE);
+	}
+
+	/**
+	 * The "New plan" window, opening with Templates, Quests or Diaries right away (the quick start buttons).
+	 */
+	void openPlanDialog(Component parent, PanelData data, PlanDialog.Start start)
+	{
 		// First read which quests and diaries are done, for "Quests" and "Diaries" in the window
-		plugin.loadProgress(progress -> openPlanDialog(parent, data, progress, null));
+		plugin.loadProgress(progress -> openPlanDialog(parent, data, progress, null, start));
 	}
 
 	/**
@@ -205,17 +217,45 @@ final class GoalsView
 	 */
 	void openPlanDialog(Component parent, PanelData data, Requirements.Progress progress, Requirements.Item preset)
 	{
-		PlanDialog.Result result = PlanDialog.show(parent, data, icons, progress, preset);
+		openPlanDialog(parent, data, progress, preset, PlanDialog.Start.NONE);
+	}
+
+	private void openPlanDialog(Component parent, PanelData data, Requirements.Progress progress,
+		Requirements.Item preset, PlanDialog.Start start)
+	{
+		PlanDialog.Result result = PlanDialog.show(parent, data, icons, progress, preset, start);
 		if (result != null)
 		{
-			plugin.setPlan(result.targets, result.methods, result.name);
+			plugin.setPlan(result.targets, result.methods, result.name, result.sources);
 		}
 	}
 
 	/**
 	 * The plan's name at the top of the Plan tab, under a "Current plan" header. Right-click to rename it.
 	 */
+	private static boolean compactShown(PanelData data)
+	{
+		return data.plan != null && !data.planComplete && data.overview == ProgressionPlannerConfig.Overview.COMPACT;
+	}
+
 	private JPanel planName(PanelData data)
+	{
+		JPanel card = nameCard(data);
+		JPanel section = Ui.column();
+		section.add(Ui.header("Current plan"));
+		section.add(card);
+		// The same space as between the other parts of the tab
+		JPanel space = new JPanel();
+		space.setOpaque(false);
+		space.setPreferredSize(new Dimension(0, 6));
+		section.add(space);
+		return section;
+	}
+
+	/**
+	 * The plan's name in orange; right-click to rename it.
+	 */
+	private JPanel nameCard(PanelData data)
 	{
 		JPanel card = Ui.card(Ui.plainLabel(data.plan.displayName(), Font.BOLD, 0f, ColorScheme.BRAND_ORANGE,
 			SwingConstants.CENTER));
@@ -233,15 +273,52 @@ final class GoalsView
 			}));
 			return menu;
 		});
-		JPanel section = Ui.column();
-		section.add(Ui.header("Current plan"));
-		section.add(card);
-		// The same space as between the other parts of the tab
-		JPanel space = new JPanel();
-		space.setOpaque(false);
-		space.setPreferredSize(new Dimension(0, 6));
-		section.add(space);
-		return section;
+		return card;
+	}
+
+	/**
+	 * The empty Plan tab: what a plan is, and buttons to start one: a base level, a quest, a diary, or your own.
+	 */
+	private void quickStart(JPanel list, PanelData data)
+	{
+		JPanel intro = Ui.card(
+			Ui.label("No plan yet", Font.BOLD, 1f, Color.WHITE, SwingConstants.CENTER),
+			centredNote("Pick a big target. The plugin cuts it into small goals: one Active and one AFK goal at a "
+				+ "time."));
+		list.add(intro);
+		Object[][] starts = {
+			{"Base level for every skill...", PlanDialog.Start.BASE,
+				"Every skill to at least a level you choose (in Templates)"},
+			{"Templates...", PlanDialog.Start.TEMPLATES,
+				"Quest unlocks such as Barrows gloves, the quest cape, or every diary of a tier"},
+			{"Levels for a quest...", PlanDialog.Start.QUESTS, "The levels a quest needs, with every quest before it"},
+			{"Levels for a diary...", PlanDialog.Start.DIARIES, "The levels an achievement diary needs"},
+			{"My own plan...", PlanDialog.Start.NONE, "Choose skills and levels yourself"}};
+		for (Object[] start : starts)
+		{
+			javax.swing.JButton button = Ui.button((String) start[0], null);
+			button.setHorizontalAlignment(SwingConstants.LEFT);
+			button.setToolTipText((String) start[2]);
+			if (start[1] == PlanDialog.Start.QUESTS && plugin.questIcon() != null)
+			{
+				button.setIcon(new javax.swing.ImageIcon(plugin.questIcon()));
+			}
+			if (start[1] == PlanDialog.Start.DIARIES && plugin.diaryIcon() != null)
+			{
+				button.setIcon(new javax.swing.ImageIcon(plugin.diaryIcon()));
+			}
+			button.addActionListener(e -> openPlanDialog(button, data, (PlanDialog.Start) start[1]));
+			Ui.addSection(list, button);
+		}
+	}
+
+	private static JLabel centredNote(String text)
+	{
+		JLabel label = new JLabel("<html><div style='width: 170px; text-align: center'>" + text + "</div></html>",
+			SwingConstants.CENTER);
+		label.setFont(Ui.font(Font.PLAIN, -1.5f));
+		label.setForeground(Ui.DIM);
+		return label;
 	}
 
 	static String methodName(String method)
@@ -278,7 +355,12 @@ final class GoalsView
 			int startXp = Experience.getXpForLevel(start == null ? 1 : start);
 			int targetXp = Experience.getXpForLevel(entry.getValue());
 			int now = Math.max(startXp, data.skillXp.getOrDefault(skill, startXp));
-			double done = targetXp <= startXp ? 1 : Math.min(1, (now - startXp) / (double) (targetXp - startXp));
+			int from = start == null ? 1 : start;
+			int level = Math.min(entry.getValue(), Experience.getLevelForXp(now));
+			// In levels or in XP, like plan progress
+			double done = data.progressInLevels
+				? (entry.getValue() <= from ? 1 : (level - from) / (double) (entry.getValue() - from))
+				: (targetXp <= startXp ? 1 : Math.min(1, (now - startXp) / (double) (targetXp - startXp)));
 
 			JPanel row = new JPanel(new BorderLayout(6, 0));
 			row.setOpaque(false);
@@ -309,9 +391,14 @@ final class GoalsView
 
 		SkillBar(double done, Color color)
 		{
-			this.done = done;
+			this(done, color, 5);
+		}
+
+		SkillBar(double done, Color color, int height)
+		{
+			this.done = Math.max(0, Math.min(1, done));
 			this.color = color;
-			setPreferredSize(new Dimension(10, 5));
+			setPreferredSize(new Dimension(10, height));
 		}
 
 		@Override
@@ -325,57 +412,465 @@ final class GoalsView
 	}
 
 	/**
-	 * How far the whole plan is (share of its XP gained) and about how long the rest takes at your usual XP per
-	 * hour. Skills without a known rate yet are named, and their time is not in the total.
+	 * How far the whole plan is (share of its XP gained) and about how long the rest takes at your usual XP per hour;
+	 * only skills with a known XP per hour count for the time, the others are named.
 	 */
-	private static JPanel planSummary(PanelData data)
+	static final class Estimate
 	{
-		long total = 0;
-		long left = 0;
-		double hours = 0;
-		int measured = 0;
-		List<String> unknown = new ArrayList<>();
-		for (Map.Entry<Skill, Integer> entry : data.plan.targets().entrySet())
+		// Share done, in XP or in levels (the Levels / XP switch)
+		int percent;
+		long xpDone;
+		long xpTotal;
+		int levelsDone;
+		int levelsTotal;
+		boolean inLevels;
+		double hours;
+		int measured;
+		final List<String> unknown = new ArrayList<>();
+
+		static Estimate of(PanelData data)
 		{
-			Skill skill = entry.getKey();
-			Integer start = data.plan.start.get(skill.name());
-			int targetXp = Experience.getXpForLevel(entry.getValue());
-			int startXp = Experience.getXpForLevel(start == null ? 1 : start);
-			int now = data.skillXp.getOrDefault(skill, startXp);
-			long skillLeft = Math.max(0, targetXp - (long) Math.max(now, startXp));
-			total += Math.max(0, targetXp - startXp);
-			left += skillLeft;
-			if (skillLeft > 0)
+			Estimate estimate = new Estimate();
+			long total = 0;
+			long left = 0;
+			for (Map.Entry<Skill, Integer> entry : data.plan.targets().entrySet())
 			{
-				double rate = data.rate(skill);
-				if (rate > 0)
+				Skill skill = entry.getKey();
+				Integer start = data.plan.start.get(skill.name());
+				int targetXp = Experience.getXpForLevel(entry.getValue());
+				int startXp = Experience.getXpForLevel(start == null ? 1 : start);
+				int now = data.skillXp.getOrDefault(skill, startXp);
+				long skillLeft = Math.max(0, targetXp - (long) Math.max(now, startXp));
+				total += Math.max(0, targetXp - startXp);
+				left += skillLeft;
+				int from = start == null ? 1 : start;
+				int level = Math.min(entry.getValue(), Math.max(from, Experience.getLevelForXp(Math.max(0, now))));
+				estimate.levelsTotal += Math.max(0, entry.getValue() - from);
+				estimate.levelsDone += level - from;
+				if (skillLeft > 0)
 				{
-					hours += skillLeft / rate;
-					measured++;
-				}
-				else
-				{
-					unknown.add(Plan.name(skill));
+					double rate = data.rate(skill);
+					if (rate > 0)
+					{
+						estimate.hours += skillLeft / rate;
+						estimate.measured++;
+					}
+					else
+					{
+						estimate.unknown.add(Plan.name(skill));
+					}
 				}
 			}
+			estimate.xpDone = total - left;
+			estimate.xpTotal = total;
+			estimate.inLevels = data.progressInLevels;
+			estimate.percent = data.progressInLevels
+				? percent(estimate.levelsDone, estimate.levelsTotal) : percent(estimate.xpDone, estimate.xpTotal);
+			return estimate;
 		}
-		int percent = total <= 0 ? 100 : (int) Math.floor((total - left) * 100.0 / total);
-		JPanel card = Ui.card(Ui.label(percent + "% done", Font.BOLD, -1f, Color.WHITE,
-			SwingConstants.LEFT));
-		// Only what is known: the time of the skills with an XP/hr, and which skills are not measured yet
-		if (hours > 0)
+
+		private static int percent(long done, long total)
 		{
+			return total <= 0 ? 100 : (int) Math.floor(done * 100.0 / total);
+		}
+
+		/**
+		 * "64 of 110 levels" or "2.9M of 9.4M XP".
+		 */
+		String amountText()
+		{
+			return inLevels ? levelsDone + " of " + levelsTotal + " levels"
+				: Ui.shortNumber(xpDone) + " of " + Ui.shortNumber(xpTotal) + " XP";
+		}
+
+		/**
+		 * "About 7 days left", or "About 7 days for 4 of 13 skills"; null when no time is known.
+		 */
+		String timeText()
+		{
+			if (hours <= 0)
+			{
+				return null;
+			}
 			String time = "About " + duration(hours);
-			card.add(Ui.label(unknown.isEmpty() ? time + " left"
-				: time + " for " + measured + " of " + (measured + unknown.size()) + " skills",
-				Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
+			return unknown.isEmpty() ? time + " left" : time + " for " + measured + " of " + (measured + unknown.size())
+				+ " skills";
 		}
-		if (!unknown.isEmpty())
+
+		String unknownText()
 		{
-			card.add(Ui.note("Not measured yet: " + String.join(", ", unknown)
-				+ ". Train them a while for a time estimate."));
+			return unknown.isEmpty() ? null : "Not measured yet: " + String.join(", ", unknown)
+				+ ". Train them a while for a time estimate.";
+		}
+	}
+
+	private JPanel planSummary(PanelData data)
+	{
+		Estimate estimate = Estimate.of(data);
+		JPanel card = Ui.card();
+		// The compact overview already shows how far the plan is
+		if (data.overview != ProgressionPlannerConfig.Overview.COMPACT)
+		{
+			card.add(spread(Ui.label(estimate.percent + "% done", Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT),
+				Ui.label(estimate.amountText(), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.RIGHT)));
+			card.add(new SkillBar(estimate.percent / 100.0, Ui.ORANGE, 6));
+		}
+		card.add(modeSwitch(data));
+		addEstimate(card, estimate);
+		return card;
+	}
+
+	private static void addEstimate(JPanel card, Estimate estimate)
+	{
+		// Only what is known: the time of the skills with an XP/hr, and which skills are not measured yet
+		if (estimate.timeText() != null)
+		{
+			card.add(Ui.label(estimate.timeText(), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
+		}
+		if (estimate.unknownText() != null)
+		{
+			card.add(Ui.note(estimate.unknownText()));
+		}
+	}
+
+	// ------------------------------------------------------------------ plan overview
+
+	/**
+	 * Goals of the plan: reached since it was made, and all of them (reached, open and still to come).
+	 */
+	static int[] goalCount(PanelData data)
+	{
+		int reached = 0;
+		int open = 0;
+		for (Goal goal : data.goals)
+		{
+			if (goal.status == Goal.Status.COMPLETED && goal.completedAt >= data.plan.createdAt && goal.skill != null
+				&& data.plan.target.containsKey(goal.skill.name()))
+			{
+				reached++;
+			}
+			else if (goal.isOpen())
+			{
+				open++;
+			}
+		}
+		return new int[]{reached, reached + open + data.upcoming.size()};
+	}
+
+	/**
+	 * One thing reached: a goal, or a quest or diary of the plan done.
+	 */
+	static final class Reached
+	{
+		final String text;
+		final long at;
+
+		Reached(String text, long at)
+		{
+			this.text = text;
+			this.at = at;
+		}
+	}
+
+	/**
+	 * What was reached lately in this plan, goals and quests or diaries mixed, newest first; at most "most".
+	 */
+	static List<Reached> recentlyReached(PanelData data, int most)
+	{
+		List<Reached> all = new ArrayList<>();
+		for (Goal goal : data.goals)
+		{
+			if (goal.status == Goal.Status.COMPLETED && goal.completedAt > 0 && goal.completedAt >= data.plan.createdAt)
+			{
+				all.add(new Reached(GoalCard.title(goal), goal.completedAt));
+			}
+		}
+		data.plan.finishedAt.forEach((key, at) ->
+		{
+			Requirements.Item item = Requirements.get(key);
+			if (item != null)
+			{
+				all.add(new Reached(item.name() + " done", at));
+			}
+		});
+		all.sort(Comparator.comparingLong((Reached reached) -> reached.at).reversed());
+		return all.size() > most ? new ArrayList<>(all.subList(0, most)) : all;
+	}
+
+	private static String day(long millis)
+	{
+		return Ui.date(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate());
+	}
+
+	/**
+	 * Compact plan overview, right under the plan's name: how far it is, goals reached, the next quest or diary
+	 * and the last thing reached.
+	 */
+	private void compactOverview(PanelData data, JPanel card)
+	{
+		Estimate estimate = Estimate.of(data);
+		int[] goals = goalCount(data);
+		card.add(spread(Ui.label(estimate.percent + "% done", Font.PLAIN, -1f, Color.WHITE, SwingConstants.LEFT),
+			Ui.label(goals[0] + " / " + goals[1] + " goals", Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.RIGHT)));
+		card.add(new SkillBar(estimate.percent / 100.0, Ui.ORANGE, 6));
+		if (!data.checkpoints.isEmpty())
+		{
+			List<Checkpoints.Checkpoint> next = Checkpoints.next(data.checkpoints, 1);
+			if (data.checkpoints.size() > Checkpoints.SHOWN)
+			{
+				card.add(Ui.label(readyText(data), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
+			}
+			if (next.isEmpty())
+			{
+				card.add(Ui.label("Every quest and diary done", Font.PLAIN, -1.5f, Ui.GREEN, SwingConstants.LEFT));
+			}
+			else
+			{
+				Checkpoints.Checkpoint checkpoint = next.get(0);
+				JLabel line = smallNote("Next: <font color='#" + hex(Color.WHITE) + "'>" + Ui.escape(checkpoint.name())
+					+ "</font> (" + checkpoint.statusText() + ")");
+				line.setToolTipText(checkpoint.details() + ". " + CHECKS);
+				card.add(line);
+			}
+		}
+		List<Reached> last = recentlyReached(data, 1);
+		if (!last.isEmpty())
+		{
+			card.add(smallNote("Last reached: " + Ui.escape(last.get(0).text) + Ui.DOT + day(last.get(0).at)));
+		}
+	}
+
+	/**
+	 * Small grey wrapping text, as wide as a card.
+	 */
+	private static JLabel smallNote(String html)
+	{
+		JLabel label = new JLabel("<html><body style='width: 175px'>" + html + "</body></html>");
+		label.setFont(Ui.font(Font.PLAIN, -1.5f));
+		label.setForeground(Ui.DIM);
+		return label;
+	}
+
+	// What the checkpoints look at, for the tooltips
+	private static final String CHECKS = "Checks levels, quests, combat level and quest points, not items.";
+
+	/**
+	 * "Levels ready for 42 of 150 quests" (or "quests and diaries", or "diaries").
+	 */
+	private static String readyText(PanelData data)
+	{
+		boolean quests = false;
+		boolean diaries = false;
+		for (Checkpoints.Checkpoint checkpoint : data.checkpoints)
+		{
+			quests |= !checkpoint.item.isDiary();
+			diaries |= checkpoint.item.isDiary();
+		}
+		String kind = quests && diaries ? "quests and diaries" : diaries ? "diaries" : "quests";
+		return "Levels ready for " + Checkpoints.levelsReady(data.checkpoints) + " of " + data.checkpoints.size() + " "
+			+ kind;
+	}
+
+	/**
+	 * Extended plan overview (in place of Plan progress): how far the plan is, levels gained, goals reached, skills
+	 * done, when it started and the time left; the next checkpoints; and what was reached lately.
+	 */
+	private JPanel extendedOverview(PanelData data)
+	{
+		Estimate estimate = Estimate.of(data);
+		int[] goals = goalCount(data);
+		int gained = 0;
+		int done = 0;
+		Map<Skill, Integer> targets = data.plan.targets();
+		for (Map.Entry<Skill, Integer> entry : targets.entrySet())
+		{
+			Integer start = data.plan.start.get(entry.getKey().name());
+			Integer xp = data.skillXp.get(entry.getKey());
+			int level = xp == null ? (start == null ? 1 : start) : Experience.getLevelForXp(xp);
+			gained += Math.max(0, Math.min(level, entry.getValue()) - (start == null ? 1 : start));
+			if (level >= entry.getValue())
+			{
+				done++;
+			}
+		}
+
+		JPanel card = Ui.card();
+		card.add(spread(Ui.label("Plan", Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT),
+			Ui.label(estimate.percent + "%", Font.PLAIN, -1f, Color.WHITE, SwingConstants.RIGHT)));
+		card.add(new SkillBar(estimate.percent / 100.0, Ui.ORANGE, 6));
+		card.add(Ui.label(estimate.amountText(), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
+		card.add(modeSwitch(data));
+		card.add(fact("Levels gained", "+" + gained));
+		card.add(fact("Goals reached", goals[0] + " / " + goals[1]));
+		card.add(fact("Skills done", done + " / " + targets.size()));
+		if (data.plan.createdAt > 0)
+		{
+			card.add(fact("Started", day(data.plan.createdAt)));
+		}
+		if (data.showPlanProgress)
+		{
+			// The time in line with the facts above; with skills not measured yet, for how many it counts
+			card.add(fact("Time remaining", estimate.hours > 0 ? duration(estimate.hours) : "not known yet"));
+			if (!estimate.unknown.isEmpty() && estimate.hours > 0)
+			{
+				card.add(fact("Measured", estimate.measured + " of " + (estimate.measured + estimate.unknown.size())
+					+ " skills"));
+			}
+			if (estimate.unknownText() != null)
+			{
+				card.add(smallNote(Ui.escape(estimate.unknownText())));
+			}
+		}
+
+		if (!data.checkpoints.isEmpty())
+		{
+			card.add(divider());
+			JLabel title = Ui.label("Next checkpoints", Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT);
+			title.setToolTipText(CHECKS);
+			card.add(title);
+			if (data.checkpoints.size() > Checkpoints.SHOWN)
+			{
+				card.add(Ui.label(readyText(data), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
+			}
+			List<Checkpoints.Checkpoint> next = Checkpoints.next(data.checkpoints, Checkpoints.SHOWN);
+			if (next.isEmpty())
+			{
+				card.add(Ui.label("Every quest and diary done", Font.PLAIN, -1.5f, Ui.GREEN, SwingConstants.LEFT));
+			}
+			for (Checkpoints.Checkpoint checkpoint : next)
+			{
+				card.add(checkpointRow(checkpoint));
+			}
+		}
+
+		List<Reached> recent = recentlyReached(data, 3);
+		if (!recent.isEmpty())
+		{
+			card.add(divider());
+			card.add(Ui.label("Recently reached", Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT));
+			for (Reached reached : recent)
+			{
+				JPanel line = new JPanel(new BorderLayout(4, 0));
+				line.setOpaque(false);
+				line.add(Ui.symbol("\u2714", -2f, Ui.GREEN), BorderLayout.WEST);
+				JLabel text = Ui.plainLabel(reached.text + Ui.DOT + day(reached.at), Font.PLAIN, -1.5f, Ui.DIM,
+					SwingConstants.LEFT);
+				text.setMinimumSize(new Dimension(0, 0));
+				line.add(text, BorderLayout.CENTER);
+				line.setToolTipText(reached.text + Ui.DOT + day(reached.at));
+				card.add(line);
+			}
 		}
 		return card;
+	}
+
+	/**
+	 * One checkpoint: a Q or D badge, the name, and its status in colour (green ready, red needed first).
+	 */
+	private JPanel checkpointRow(Checkpoints.Checkpoint checkpoint)
+	{
+		JPanel row = new JPanel(new BorderLayout(5, 0));
+		row.setOpaque(false);
+		JLabel badge;
+		// The game's own icons: blue for a quest, green for a diary
+		java.awt.image.BufferedImage icon = checkpoint.item.isDiary() ? plugin.diaryIcon() : plugin.questIcon();
+		if (icon != null)
+		{
+			badge = new JLabel(new javax.swing.ImageIcon(icon));
+		}
+		else
+		{
+			badge = Ui.label(checkpoint.item.isDiary() ? "D" : "Q", Font.BOLD, -1.5f, Color.WHITE,
+				SwingConstants.CENTER);
+			badge.setOpaque(true);
+			badge.setBackground(checkpoint.item.isDiary() ? new Color(0x6A4A1E) : new Color(0x2E4A7A));
+		}
+		badge.setPreferredSize(new Dimension(14, 14));
+		row.add(badge, BorderLayout.WEST);
+		JLabel name = Ui.plainLabel(checkpoint.name(), Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.LEFT);
+		name.setMinimumSize(new Dimension(0, 0));
+		row.add(name, BorderLayout.CENTER);
+		Color color = checkpoint.status == Checkpoints.Status.READY ? Ui.GREEN
+			: checkpoint.status == Checkpoints.Status.DO_FIRST ? Ui.RED : Ui.DIM;
+		row.add(Ui.label(checkpoint.statusText(), Font.PLAIN, -1.5f, color, SwingConstants.RIGHT), BorderLayout.EAST);
+		row.setToolTipText(checkpoint.details() + ". " + CHECKS);
+		for (Component child : row.getComponents())
+		{
+			((JComponent) child).setToolTipText(row.getToolTipText());
+		}
+		return row;
+	}
+
+	/**
+	 * The Levels / XP switch: how plan progress is counted. The chosen one is framed in orange.
+	 */
+	private JPanel modeSwitch(PanelData data)
+	{
+		JPanel row = new JPanel(new GridLayout(1, 2, 0, 0));
+		row.setOpaque(false);
+		for (boolean levels : new boolean[]{true, false})
+		{
+			boolean chosen = levels == data.progressInLevels;
+			JLabel option = Ui.label(levels ? "Levels" : "XP", Font.PLAIN, -1.5f, chosen ? Ui.ORANGE : Color.WHITE,
+				SwingConstants.CENTER);
+			option.setOpaque(true);
+			option.setBackground(Ui.CARD.darker());
+			option.setBorder(BorderFactory.createCompoundBorder(
+				BorderFactory.createLineBorder(chosen ? Ui.ORANGE : Ui.BORDER),
+				BorderFactory.createEmptyBorder(2, 0, 2, 0)));
+			option.setToolTipText(levels ? "Count plan progress in levels" : "Count plan progress in XP");
+			if (!chosen)
+			{
+				option.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+				option.addMouseListener(new MouseAdapter()
+				{
+					@Override
+					public void mouseClicked(MouseEvent e)
+					{
+						if (e.getButton() == MouseEvent.BUTTON1)
+						{
+							plugin.setProgressInLevels(levels);
+						}
+					}
+				});
+			}
+			row.add(option);
+		}
+		return row;
+	}
+
+	/**
+	 * A caption and its value on one line, like "Levels gained   +23".
+	 */
+	private static JPanel fact(String caption, String value)
+	{
+		JPanel row = new JPanel(new GridLayout(1, 2, 4, 0));
+		row.setOpaque(false);
+		row.add(Ui.label(caption, Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
+		row.add(Ui.label(value, Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.LEFT));
+		return row;
+	}
+
+	private static JPanel spread(JComponent left, JComponent right)
+	{
+		JPanel row = new JPanel(new BorderLayout(4, 0));
+		row.setOpaque(false);
+		row.add(left, BorderLayout.CENTER);
+		row.add(right, BorderLayout.EAST);
+		return row;
+	}
+
+	private static JComponent divider()
+	{
+		JPanel line = new JPanel();
+		line.setBackground(Ui.BORDER);
+		line.setPreferredSize(new Dimension(10, 1));
+		return line;
+	}
+
+	private static String hex(Color color)
+	{
+		return String.format("%06x", color.getRGB() & 0xFFFFFF);
 	}
 
 	/**
@@ -693,41 +1188,6 @@ final class GoalsView
 		String other = Plan.AFK.equals(method) ? Plan.ACTIVE : Plan.AFK;
 		return item("Switch to " + methodName(other), "Train " + (skill == null ? "this skill" : Plan.name(skill))
 			+ " " + methodName(other) + " from now on, with all its goals", () -> plugin.switchMethod(skill, other));
-	}
-
-	private JPopupMenu historyMenu(Goal goal, JComponent anchor)
-	{
-		JPopupMenu menu = new JPopupMenu();
-		menu.add(item("Delete from history", null, () -> plugin.removeGoal(goal.id)));
-		menu.add(clearHistoryItem(anchor));
-		return menu;
-	}
-
-	private JMenuItem clearHistoryItem(JComponent anchor)
-	{
-		return item("Clear history", "Delete all completed goals", () ->
-		{
-			if (Ui.confirmDelete(anchor, "the whole history"))
-			{
-				plugin.clearHistory();
-			}
-		});
-	}
-
-	/**
-	 * The heading of the completed goals: click to hide or show them, right-click to clear them.
-	 */
-	private JPanel historyHeader(String title, boolean collapsed, JComponent anchor)
-	{
-		JPanel header = foldingHeader(title, collapsed, () -> plugin.setHistoryCollapsed(!collapsed));
-		header.setToolTipText("Click to hide or show, right-click to clear");
-		Ui.attachPopupDeep(header, () ->
-		{
-			JPopupMenu menu = new JPopupMenu();
-			menu.add(clearHistoryItem(anchor));
-			return menu;
-		});
-		return header;
 	}
 
 	/**

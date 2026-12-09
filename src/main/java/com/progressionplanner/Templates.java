@@ -57,6 +57,8 @@ final class Templates
 	{
 		final Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
 		final List<String> names = new ArrayList<>();
+		// The quests and diaries chosen (their keys), for the plan's checkpoints
+		final List<String> sources = new ArrayList<>();
 	}
 
 	/**
@@ -64,6 +66,15 @@ final class Templates
 	 */
 	static Choice show(Component parent, Requirements.Progress progress, boolean boosts,
 		Predicate<Collection<Requirements.Item>> needsLevels)
+	{
+		return show(parent, progress, boosts, needsLevels, false);
+	}
+
+	/**
+	 * Shows the window, with the base level already chosen when baseFirst (the quick start's "Base level" button).
+	 */
+	static Choice show(Component parent, Requirements.Progress progress, boolean boosts,
+		Predicate<Collection<Requirements.Item>> needsLevels, boolean baseFirst)
 	{
 		JPanel rows = new JPanel(new GridBagLayout());
 		GridBagConstraints c = new GridBagConstraints();
@@ -79,6 +90,7 @@ final class Templates
 		JPanel baseRow = new JPanel(new BorderLayout(6, 0));
 		baseRow.add(base, BorderLayout.WEST);
 		baseRow.add(baseLevel, BorderLayout.CENTER);
+		base.setSelected(baseFirst);
 		rows.add(heading("Levels", false), c);
 		rows.add(baseRow, c);
 
@@ -187,6 +199,13 @@ final class Templates
 		});
 		Requirements.levels(items, progress, boosts).forEach((skill, level) -> choice.levels.merge(skill, level,
 			Math::max));
+		for (Requirements.Item item : items)
+		{
+			if (item != null && !choice.sources.contains(item.key))
+			{
+				choice.sources.add(item.key);
+			}
+		}
 		return choice.names.isEmpty() ? null : choice;
 	}
 

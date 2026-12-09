@@ -110,6 +110,29 @@ public interface ProgressionPlannerConfig extends Config
 		}
 	}
 
+	/**
+	 * How much the top of the Plan tab tells about the plan as a whole.
+	 */
+	enum Overview
+	{
+		OFF("Off"),
+		COMPACT("Compact"),
+		EXTENDED("Extended");
+
+		private final String label;
+
+		Overview(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
 	@ConfigSection(
 		name = "Goals",
 		description = "How a new plan is cut into small goals",
@@ -118,8 +141,8 @@ public interface ProgressionPlannerConfig extends Config
 	String goalsSection = "goals";
 
 	@ConfigSection(
-		name = "Plan tab",
-		description = "Which parts the Plan tab shows",
+		name = "Panel",
+		description = "What the Plan tab shows, and whether there is a History tab",
 		position = 20
 	)
 	String goalsTabSection = "goalsTab";
@@ -133,12 +156,12 @@ public interface ProgressionPlannerConfig extends Config
 	String trackerSection = "tracker";
 
 	@ConfigSection(
-		name = "Overlay",
-		description = "Your goals on the game screen, like the XP Tracker's on-screen tracker",
-		position = 40,
+		name = "Advanced",
+		description = "What the goal cards and the on-screen tracker show; most players never need to change these",
+		position = 45,
 		closedByDefault = true
 	)
-	String overlaySection = "overlay";
+	String advancedSection = "advanced";
 
 	@ConfigSection(
 		name = "Experimental",
@@ -154,7 +177,7 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "celebrationSound",
 		name = "Celebration sound",
 		description = "A short fanfare when you reach a goal, and a bigger one when your plan is done",
-		position = 1,
+		position = 4,
 		section = goalsSection
 	)
 	default boolean celebrationSound()
@@ -181,7 +204,7 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "completionPopup",
 		name = "Goal reached pop-up",
 		description = "A short pop-up at the top of the game screen when you reach a goal",
-		position = 3,
+		position = 1,
 		section = goalsSection
 	)
 	default boolean completionPopup()
@@ -193,7 +216,7 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "planPopup",
 		name = "Plan completed pop-up",
 		description = "A bigger pop-up at the top of the game screen when every goal of your plan is reached",
-		position = 4,
+		position = 2,
 		section = goalsSection
 	)
 	default boolean planPopup()
@@ -202,12 +225,25 @@ public interface ProgressionPlannerConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "levelsReadyPopup",
+		name = "Levels ready pop-up",
+		description = "Plans made from a quest, diary or template: a pop-up when a level-up gives you every level for "
+			+ "one of its quests or diaries",
+		position = 3,
+		section = goalsSection
+	)
+	default boolean levelsReadyPopup()
+	{
+		return false;
+	}
+
+	@ConfigItem(
 		keyName = "goalSize",
 		name = "Goal size",
 		description = "Smart: big goals at low levels, where levels are quick (15 to 29 levels at level 1), getting "
 			+ "smaller as levels take longer (1 to 3 in the 80s, 1 to 2 in the 90s), each a random size in that "
 			+ "range. Fixed: 1 up to \"Levels per skill goal\" levels. Used when you make a new plan.",
-		position = 5,
+		position = 6,
 		section = goalsSection
 	)
 	default GoalSize goalSize()
@@ -220,7 +256,7 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "maxStep",
 		name = "Levels per skill goal",
 		description = "With the fixed goal size: a goal is 1 up to this many levels. Used when you make a new plan.",
-		position = 6,
+		position = 7,
 		section = goalsSection
 	)
 	default int maxStep()
@@ -233,7 +269,7 @@ public interface ProgressionPlannerConfig extends Config
 		name = "Skill order",
 		description = "Which skill comes next in your plan: random, mostly low skills, or lowest first. "
 			+ "Used when you make a new plan.",
-		position = 7,
+		position = 8,
 		section = goalsSection
 	)
 	default Strategy strategy()
@@ -272,9 +308,24 @@ public interface ProgressionPlannerConfig extends Config
 	// ------------------------------------------------------------------ goals tab
 
 	@ConfigItem(
+		keyName = "planOverview",
+		name = "Plan overview",
+		description = "Compact: progress, goals reached and the next quest or diary under the plan's name. Extended: an "
+			+ "Overview part (in place of Plan progress) with levels gained, the time left, the next checkpoints and "
+			+ "what you reached lately. Off: only the name.",
+		position = -1,
+		section = goalsTabSection
+	)
+	default Overview planOverview()
+	{
+		return Overview.COMPACT;
+	}
+
+	@ConfigItem(
 		keyName = "showPlanProgress",
 		name = "Show plan progress",
-		description = "How much of your plan is done and about how long the rest takes",
+		description = "How much of your plan is done and about how long the rest takes (with the Extended plan "
+			+ "overview it is part of Overview)",
 		position = 0,
 		section = goalsTabSection
 	)
@@ -323,8 +374,8 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigItem(
 		keyName = "showCompleted",
-		name = "Show completed goals",
-		description = "The goals you reached, with the date, at the bottom of the Plan tab",
+		name = "Show History tab",
+		description = "The History tab: your plans per year, with the goals reached in them",
 		position = 4,
 		section = goalsTabSection
 	)
@@ -364,8 +415,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "infoTopLeft",
 		name = "Top-left info label",
 		description = "What the goal card shows top left",
-		position = 3,
-		section = trackerSection
+		position = 1,
+		section = advancedSection
 	)
 	default InfoLabel infoTopLeft()
 	{
@@ -376,8 +427,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "infoTopRight",
 		name = "Top-right info label",
 		description = "What the goal card shows top right",
-		position = 4,
-		section = trackerSection
+		position = 2,
+		section = advancedSection
 	)
 	default InfoLabel infoTopRight()
 	{
@@ -388,8 +439,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "infoBottomLeft",
 		name = "Bottom-left info label",
 		description = "What the goal card shows bottom left",
-		position = 5,
-		section = trackerSection
+		position = 3,
+		section = advancedSection
 	)
 	default InfoLabel infoBottomLeft()
 	{
@@ -400,8 +451,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "infoBottomRight",
 		name = "Bottom-right info label",
 		description = "What the goal card shows bottom right",
-		position = 6,
-		section = trackerSection
+		position = 4,
+		section = advancedSection
 	)
 	default InfoLabel infoBottomRight()
 	{
@@ -412,8 +463,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "barLabel",
 		name = "Progress bar label",
 		description = "What the middle of the progress bar shows while the tracker runs (\"Paused\" when it does not)",
-		position = 7,
-		section = trackerSection
+		position = 5,
+		section = advancedSection
 	)
 	default InfoLabel barLabel()
 	{
@@ -438,8 +489,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "levelMarkers",
 		name = "Show intermediate level markers",
 		description = "For goals over more than one level: a mark in the bar at every level in between",
-		position = 9,
-		section = trackerSection
+		position = 6,
+		section = advancedSection
 	)
 	default boolean levelMarkers()
 	{
@@ -454,8 +505,8 @@ public interface ProgressionPlannerConfig extends Config
 		description = "Right-click a skill with a goal in the skills tab to add its goal to the game screen "
 			+ "(Add to canvas), or remove it. Right-clicking a goal in the panel does the same. "
 			+ "After logging out the game screen is empty again.",
-		position = 1,
-		section = overlaySection
+		position = 10,
+		section = trackerSection
 	)
 	default boolean canvasMenu()
 	{
@@ -466,8 +517,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "overlayLeftLabel",
 		name = "On-screen tracker display mode (top)",
 		description = "What a goal on the game screen shows on its top line",
-		position = 2,
-		section = overlaySection
+		position = 7,
+		section = advancedSection
 	)
 	default InfoLabel overlayLeftLabel()
 	{
@@ -478,8 +529,8 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "overlayRightLabel",
 		name = "On-screen tracker display mode (bottom)",
 		description = "What a goal on the game screen shows on its bottom line",
-		position = 3,
-		section = overlaySection
+		position = 8,
+		section = advancedSection
 	)
 	default InfoLabel overlayRightLabel()
 	{

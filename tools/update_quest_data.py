@@ -6,8 +6,11 @@ Run it from the plugin's folder when new quests have come out (after RuneLite it
 
     python3 tools/update_quest_data.py
 
+(or, with a copy of Quest Helper you already have: python3 tools/update_quest_data.py path/to/quest-helper)
+
 It downloads the Quest Helper plugin (github.com/Zoinkwiz/quest-helper, BSD 2-Clause) into a temporary folder,
-reads every quest's, miniquest's and achievement diary's skill requirements and prerequisite quests from it, and
+reads every quest's, miniquest's and achievement diary's skill requirements, combat level, quest points and
+prerequisite quests (and whether a prerequisite only has to be started) from it, and
 writes RequirementData.java again. The release order of the quests already in the list is kept; new quests are
 added at the end, because new quests are the newest. It then prints what changed. Check the changes, then run
 ./gradlew build.
@@ -31,6 +34,8 @@ NOT_MINIQUEST = {'DADDYS_HOME'}
 SKILL = r'new SkillRequirement\(\s*Skill\.([A-Z]+)\s*,\s*(\d+)\s*(?:,\s*(true|false))?'
 QUEST = r'new QuestRequirement\(\s*QuestHelperQuest\.([A-Z0-9_]+)\s*,\s*QuestState\.([A-Z_]+)'
 PREREQ_STATES = ('FINISHED', 'IN_PROGRESS', 'STARTED')
+COMBAT = r'new CombatLevelRequirement\(\s*(\d+)\s*\)'
+QUEST_POINTS = r'new QuestPointRequirement\(\s*(\d+)\s*\)'
 
 
 def closing(text, start, open_char, close_char):
@@ -85,28 +90,34 @@ def account_branch(text, ironman):
 
 
 def extract(body, source):
+	"""Skills, prerequisite quests (with their state: FINISHED, or started), combat level and quest points."""
 	skills = {}
 	quests = []
+	other = {'combat': 0, 'qp': 0}
 
 	def add(skill, level, boost):
 		level = int(level)
 		if skill not in skills or skills[skill][0] < level:
 			skills[skill] = (level, boost == 'true')
 
-	for s, l, b in re.findall(SKILL, body):
-		add(s, l, b)
-	for q, state in re.findall(QUEST, body):
-		if state in PREREQ_STATES:
-			quests.append(q)
+	def scan(text):
+		for s, l, b in re.findall(SKILL, text):
+			add(s, l, b)
+		for q, state in re.findall(QUEST, text):
+			if state in PREREQ_STATES:
+				quests.append((q, state == 'FINISHED'))
+		for level in re.findall(COMBAT, text):
+			other['combat'] = max(other['combat'], int(level))
+		for points in re.findall(QUEST_POINTS, text):
+			other['qp'] = max(other['qp'], int(points))
+
+	scan(body)
 	for ident in re.findall(r'(?:\.add\(|,\s*|asList\(\s*)([a-z]\w*)\s*(?=[,)])', body):
-		m = re.search(r'\b' + ident + r'\s*=\s*(new (?:SkillRequirement|QuestRequirement)\([^;]*);', source)
+		m = re.search(r'\b' + ident + r'\s*=\s*(new (?:SkillRequirement|QuestRequirement|CombatLevelRequirement|'
+			r'QuestPointRequirement)\([^;]*);', source)
 		if m:
-			for s, l, b in re.findall(SKILL, m.group(1)):
-				add(s, l, b)
-			for q, state in re.findall(QUEST, m.group(1)):
-				if state in PREREQ_STATES:
-					quests.append(q)
-	return skills, quests
+			scan(m.group(1))
+	return skills, quests, other['combat'], other['qp']
 
 
 def read_quest_helper(root):
@@ -129,7 +140,7 @@ def read_quest_helper(root):
 			key = quest
 		else:
 			continue
-		skills, iron, quests = {}, {}, []
+		skills, iron, quests, combat, qp = {}, {}, [], 0, 0
 		path = files.get(cls)
 		source = open(path).read() if path else ''
 		body = method_body(source, 'getGeneralRequirements') if source else None
@@ -138,36 +149,46 @@ def read_quest_helper(root):
 				extra = method_body(source, 'void ' + call)
 				if extra:
 					body += extra
-			skills, quests = extract(without_or(account_branch(body, False)), source)
-			iron, iron_quests = extract(without_or(account_branch(body, True)), source)
+			skills, quests, combat, qp = extract(without_or(account_branch(body, False)), source)
+			iron, iron_quests, iron_combat, iron_qp = extract(without_or(account_branch(body, True)), source)
 			quests += iron_quests
+			combat = max(combat, iron_combat)
+			qp = max(qp, iron_qp)
 		varbit = None
 		vm = re.search(r'QuestVarbits\.(\w+)', rest)
 		if vm and kind == 'ACHIEVEMENT_DIARY':
 			idm = re.search(vm.group(1) + r'\(VarbitID\.(\w+)\)', varbits)
 			varbit = idm.group(1) if idm else None
 		entries[name] = dict(key=key, kind=kind, display=display, varbit=varbit, skills=skills, iron=iron,
-			quests=quests)
+			quests=quests, combat=combat, qp=qp)
 
 	# Quests split into parts (Recipe for Disaster) become one item; prerequisites become item keys
 	keys = {name: e['key'] for name, e in entries.items()}
 	items = {}
 	for name, e in entries.items():
 		item = items.setdefault(e['key'], dict(kind=e['kind'], display=e['display'], varbit=e['varbit'],
-			skills={}, iron={}, prereqs=set()))
+			skills={}, iron={}, prereqs={}, combat=0, qp=0))
+		item['combat'] = max(item['combat'], e['combat'])
+		item['qp'] = max(item['qp'], e['qp'])
 		for field in ('skills', 'iron'):
 			for s, (level, boost) in e[field].items():
 				if s not in item[field] or item[field][s][0] < level:
 					item[field][s] = (level, boost)
-		for q in e['quests']:
+		# A prerequisite that must be finished anywhere counts as finished; otherwise starting it is enough
+		for q, finished in e['quests']:
 			if q in keys and keys[q] != e['key']:
-				item['prereqs'].add(keys[q])
+				item['prereqs'][keys[q]] = item['prereqs'].get(keys[q], False) or finished
 	for key, extra in EXTRA_SKILLS.items():
 		if key in items:
 			for field in ('skills', 'iron'):
 				for s, value in extra.items():
 					items[key][field].setdefault(s, value)
 	return items
+
+
+def prereq_text(prereqs):
+	"""Prerequisite quest keys; "~" after a key means it only has to be started."""
+	return ' '.join(k + ('' if finished else '~') for k, finished in sorted(prereqs.items()))
 
 
 def skill_text(skills):
@@ -188,10 +209,13 @@ def main():
 	old_text = open(TARGET).read()
 	order, old_lines = old_data(old_text)
 
-	with tempfile.TemporaryDirectory() as tmp:
-		print('Downloading Quest Helper...')
-		subprocess.run(['git', 'clone', '-q', '--depth', '1', REPO, tmp + '/qh'], check=True)
-		items = read_quest_helper(tmp + '/qh')
+	if len(sys.argv) > 1:
+		items = read_quest_helper(sys.argv[1])
+	else:
+		with tempfile.TemporaryDirectory() as tmp:
+			print('Downloading Quest Helper...')
+			subprocess.run(['git', 'clone', '-q', '--depth', '1', REPO, tmp + '/qh'], check=True)
+			items = read_quest_helper(tmp + '/qh')
 
 	quests = sorted(k for k, v in items.items() if v['kind'] != 'ACHIEVEMENT_DIARY')
 	diaries = [k for k, v in items.items() if v['kind'] == 'ACHIEVEMENT_DIARY']
@@ -200,13 +224,14 @@ def main():
 		v = items[key]
 		iron = '' if v['iron'] == v['skills'] else skill_text(v['iron'])
 		miniquest = v['kind'] == 'MINIQUEST' and key not in NOT_MINIQUEST
-		lines.append('quest(Quest.%s, %s, %s, "%s", "%s", "%s")' % (key, 'false' if v['kind'] == 'F2P' else 'true',
-			'true' if miniquest else 'false', skill_text(v['skills']), iron, ' '.join(sorted(v['prereqs']))))
+		lines.append('quest(Quest.%s, %s, %s, "%s", "%s", "%s", %d, %d)' % (key,
+			'false' if v['kind'] == 'F2P' else 'true', 'true' if miniquest else 'false', skill_text(v['skills']), iron,
+			prereq_text(v['prereqs']), v['combat'], v['qp']))
 	for key in diaries:
 		v = items[key]
 		iron = '' if v['iron'] == v['skills'] else skill_text(v['iron'])
-		lines.append('diary("%s", VarbitID.%s, "%s", "%s", "%s")' % (v['display'], v['varbit'],
-			skill_text(v['skills']), iron, ' '.join(sorted(v['prereqs']))))
+		lines.append('diary("%s", VarbitID.%s, "%s", "%s", "%s", %d, %d)' % (v['display'], v['varbit'],
+			skill_text(v['skills']), iron, prereq_text(v['prereqs']), v['combat'], v['qp']))
 
 	# New quests (not miniquests) go at the end of the release order
 	new_order = [k for k in order if k in items]

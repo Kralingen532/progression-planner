@@ -7,12 +7,14 @@ quest like Recipe for Disaster. The plugin cuts that into small goals of a few l
 one AFK goal** open at a time, and tracks each of them like RuneLite's XP Tracker. Reach a goal and the next one
 starts on its own.
 
-![The Plan tab with an Active and an AFK goal, plan progress and upcoming goals](https://raw.githubusercontent.com/Kralingen532/progression-planner/master/docs/plan-tab.png)
+![The Plan tab with the plan overview, an Active and an AFK goal and upcoming goals](https://raw.githubusercontent.com/Kralingen532/progression-planner/master/docs/plan-tab.png)
 
 ## Contents
 
 - [Making a plan](#making-a-plan)
 - [The Plan tab](#the-plan-tab)
+- [Checkpoints](#checkpoints)
+- [History tab](#history-tab)
 - [On-screen tracker](#on-screen-tracker)
 - [Goal reached pop-up](#goal-reached-pop-up)
 - [Saved plans](#saved-plans)
@@ -23,7 +25,9 @@ starts on its own.
 
 ## Making a plan
 
-Click **New plan** at the bottom of the panel.
+Without a plan, the Plan tab offers a quick start: **Base level for every skill**, **Templates**, **Levels for a
+quest**, **Levels for a diary** or **My own plan**. Later you make a new plan with **Plan menu → New plan** at the
+bottom of the panel.
 
 1. Tick the skills you want to train.
 2. Choose a target level for each, and whether you train it **Active** or **AFK**.
@@ -59,28 +63,26 @@ on, boostable requirements are lowered by what a common boost gives.
 
 ### How goals are cut
 
-With the **Smart** goal size (the default), goals are big at low levels, where levels are quick, and get smaller as
-levels take longer. Each goal gets a random size in a range:
+With the **Smart** goal size (the default), goals are big at low levels, where levels are quick, and smaller as levels
+take longer: from 15 – 29 levels at level 1 down to 1 – 2 levels from level 90. With the **Fixed** goal size every
+goal is a random size from 1 up to a number of levels you choose (up to 98, so one goal can be 1 to 99).
 
-| Goal starts at level | Goal size |
-| --- | --- |
-| 1 | 15 – 29 levels |
-| 25 | 8 – 14 levels |
-| 50 | 4 – 7 levels |
-| 70 | 2 – 4 levels |
-| 84 | 1 – 3 levels |
-| 90 and up | 1 – 2 levels |
-
-With the **Fixed** goal size every goal is 1 up to a number of levels you choose. The **Skill order** setting decides
-which skill comes next: random, mostly low skills, or lowest first. The same skill never comes twice in a
-row while another one is left.
+The **Skill order** setting decides which skill comes next: random, mostly low skills, or lowest first. The same skill
+never comes twice in a row while another one is left.
 
 ## The Plan tab
 
-**Current plan** – your plan's name, at the top. Right-click it to **Rename plan**.
+**Current plan** – your plan's name, at the top. Right-click it to **Rename plan**. Under it, the **plan overview**
+(setting *Plan overview*):
 
-Click the header of Plan progress, Skills in your plan, Upcoming goals or Completed to fold that part away, and click
-it again to open it. The plugin remembers what you folded.
+- **Compact** (the default): how much of the plan is done, the goals reached, the next quest or diary of the plan and
+  the last thing you reached.
+- **Extended**: an **Overview** part instead of Plan progress, with levels gained, goals reached, skills done, the
+  start date, the time remaining, the next [checkpoints](#checkpoints) and the last three things you reached.
+- **Off**: only the name.
+
+Click the header of Overview, Plan progress, Skills in your plan or Upcoming goals to fold that part away, and click it
+again to open it. The plugin remembers what you folded.
 
 ![A goal card, tracked like RuneLite's XP Tracker](https://raw.githubusercontent.com/Kralingen532/progression-planner/master/docs/goal-card.png)
 
@@ -88,6 +90,7 @@ it again to open it. The plugin remembers what you folded.
 
 - XP gained, XP left, XP/hr and actions left (you choose the four labels)
 - a progress bar from your starting level to your target, in the skill's colour, with the time left in the middle
+  (to the second, or rounded to whole hours or days with the *Time left* setting); hover over it for the exact XP
 - the tracker pauses after a minute without XP (the bar turns darker; the time is a setting), and goes on as soon as
   you gain XP
 
@@ -99,23 +102,46 @@ Right-click a goal for:
 | **Reset /hr** | Starts this skill's XP per hour over |
 | **Add to canvas / Remove from canvas** | Shows the goal on the game screen |
 | **Replace with** | Swaps this goal with an upcoming goal of the same method (Active or AFK) |
+| **Switch to AFK / Switch to Active** | Trains this skill the other way from now on, with all its goals |
 
-**Plan progress** – how much of your whole plan is done, and about how long the rest will take at your usual XP per
-hour. Skills you have not trained yet are named under it ("Not measured yet"), and the time counts only the skills it
-knows ("About 2 days 4 hours for 4 of 13 skills"). The plugin remembers your XP per hour per skill between sessions
-(only the last 10 hours of training count, so it follows when you switch to a faster method).
+**Plan progress** – how much of your whole plan is done, in **Levels** or **XP** (click to switch), and about how
+long the rest will take at your usual XP per hour. Skills you have not trained yet are named under it ("Not measured
+yet"). The plugin remembers your XP per hour per skill between sessions (only the last 10 hours of training count, so
+it follows when you switch to a faster method).
 
-**Skills in your plan** – every skill of your plan with the level you want and a bar of how much of its XP is done.
+**Skills in your plan** – every skill of your plan with the level you want and a bar of how much of it is done.
 
-**Upcoming goals** – the next goal of every skill, in two lists: Active and AFK. Each list shows the first five;
-**Show more** shows the rest. **Drag** a goal up or down to change the order.
+**Upcoming goals** – the next goal of every skill, in two lists: Active and AFK. Each list shows the first three (a
+setting, from 1 up to all); **Show more** shows the rest. **Drag** a goal up or down to change the order, or
+right-click it to switch its skill to the other list.
 
-**Completed** – every goal you reached, with the date. Click the header to fold it away. Right-click a goal for
-**Delete from history** or **Clear history**.
+When every goal of your plan is reached you get the Plan completed pop-up. Make your next plan with **Plan menu → New
+plan**. **Plan menu → Clear plan** deletes your plan and its open goals, after asking; your completed goals stay.
 
-When every goal of your plan is reached you get the Plan completed pop-up. Make your next plan with **New plan**.
+## Checkpoints
 
-**Clear plan** (under New plan) deletes your plan and its open goals, after asking. Your completed goals stay.
+A plan made from a quest, diary or template remembers them. Its checkpoints are those quests and diaries, plus every
+quest still to do before them, as far back as the chain goes. For each one the plugin shows:
+
+- **levels ready** – you have every level it needs
+- **do first** – the levels are there, but first a quest, a combat level or quest points are needed
+- **N skills left** – levels still to train (hover for which)
+
+At most three are shown, what you can do now first. Hover over a goal's name to see which of them it counts toward.
+With the **Levels ready pop-up** setting on, a pop-up shows when a level-up gives you every level for one of them.
+
+Checkpoints look at levels, quests, combat level and quest points – not at items.
+
+![The Extended overview with the next checkpoints](https://raw.githubusercontent.com/Kralingen532/progression-planner/master/docs/overview.png)
+
+## History tab
+
+Your plans per year, newest first: the one you are working on, completed plans (✔) and plans you replaced or cleared,
+each with its dates, the goals reached and the levels gained. Click a plan to see its goals. Goals from before the
+History tab are under "Earlier goals". The total is at the bottom. Right-click a plan or a goal for **Delete from
+history** or **Clear history**. A plan in which you reached nothing is not kept.
+
+![The History tab](https://raw.githubusercontent.com/Kralingen532/progression-planner/master/docs/history.png)
 
 ## On-screen tracker
 
@@ -136,11 +162,10 @@ off on its own (the fanfare with **Celebration sound**).
 
 ## Saved plans
 
-**Saved plans** (at the bottom of the panel) keeps plans to use again later:
+**Plan menu** at the bottom of the panel:
 
 - **Save current plan** – keep your plan, with what is left of your current goals, under a name
-- **Use** – make a saved plan your plan again; levels you already have are skipped
-- **Delete** – delete a saved plan
+- **Saved plans** – **Use** a saved plan again (levels you already have are skipped) or **Delete** it
 
 You can keep up to 100 saved plans, with names of up to 50 characters.
 
@@ -162,29 +187,28 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 | Section | Setting | What it does |
 | --- | --- | --- |
 | – | Wise Old Man | Shows the WOM tab (sends your player name and IP address to wiseoldman.net) |
-| Goals | Celebration sound | A short fanfare when you reach a goal, a bigger one when your plan is done (on by default) |
 | Goals | Goal reached pop-up | The pop-up on the game screen when you reach a goal |
 | Goals | Plan completed pop-up | The bigger pop-up when your whole plan is done |
+| Goals | Levels ready pop-up | A pop-up when you get every level for a quest or diary of your plan (off by default) |
+| Goals | Celebration sound | A short fanfare when you reach a goal, a bigger one when your plan is done |
 | Goals | Goal size | Smart or Fixed (see above) |
-| Goals | Levels per skill goal | The largest goal with the Fixed goal size |
+| Goals | Levels per skill goal | The largest goal with the Fixed goal size (up to 98) |
 | Goals | Skill order | Random, Mostly low or Lowest first |
 | Goals | Plan levels menu option | The Plan levels option in the quest list and achievement diary tab |
-| Plan tab | Show plan progress | Shows or hides Plan progress |
-| Plan tab | Show skills in your plan | Shows or hides Skills in your plan |
-| Plan tab | Show upcoming goals | Shows or hides Upcoming goals |
-| Plan tab | Show completed goals | Shows or hides Completed |
+| Panel | Plan overview | Off, Compact or Extended (see above) |
+| Panel | Show plan progress / skills in your plan / upcoming goals | Shows or hides that part |
+| Panel | Upcoming goals shown | How many upcoming goals each list shows before Show more |
+| Panel | Show History tab | Shows or hides the History tab |
 | Tracker | Pause tracking after | Minutes without XP before a tracker pauses (default 1, 0 = never) |
 | Tracker | Pause on logout | Pauses every tracker when you log out |
-| Tracker | Info labels (4) | What the goal cards show |
-| Tracker | Progress bar label | What the middle of the bar shows |
-| Tracker | Show intermediate level markers | A mark in the bar at every level in between |
-| Overlay | Add skill tab canvas menu option | The Add to canvas option in the skills tab |
-| Overlay | On-screen tracker display mode (top / bottom) | The two lines of the on-screen tracker |
+| Tracker | Time left | Exact (like the XP Tracker) or Rounded to whole hours or days |
+| Tracker | Add skill tab canvas menu option | The Add to canvas option in the skills tab |
+| Advanced | Info labels (4), progress bar label, level markers, on-screen tracker lines | What the goal cards and the on-screen tracker show |
 | Experimental | Count stat boosts | Quest and diary goals: lower boostable requirements by a common boost |
 
 ## Good to know
 
-- Goals, plans, saved plans and remembered XP rates are saved per account and game mode.
+- Goals, plans, saved plans, the history and remembered XP rates are saved per account and game mode.
 - Each goal has its own XP tracker, apart from RuneLite's XP Tracker: **Reset /hr** on a goal resets only that goal's
   numbers. Its counts (XP gained, actions, time) are kept per account, so they go on after RuneLite is started again.
   An action is one XP drop, so for a few skills **Actions left** can differ from RuneLite's XP Tracker.
@@ -192,6 +216,14 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
   (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Updates
+
+### 1.1.0
+
+- Plan overview (Compact or Extended), checkpoints for the quests and diaries of a plan, and a History tab with your
+  plans per year.
+- Quick start without a plan, one Plan menu at the bottom, and a Levels / XP switch for plan progress.
+- Switch a skill between Active and AFK; choose how many upcoming goals show and how the time left is written.
+- Labels on the goal cards are no longer cut off, and the plan's time estimate no longer changes all the time.
 
 ### 1.0.0
 

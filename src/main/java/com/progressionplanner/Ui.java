@@ -42,6 +42,7 @@ final class Ui
 	static final Color COMPLETED = new Color(0x2F4D2F);
 	static final Color DIM = new Color(0xA8A8A8);
 	static final Color GREEN = new Color(0x5CB85C);
+	static final Color RED = new Color(0xD9534F);
 	static final Color ORANGE = new Color(0xE8A33D);
 
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
@@ -57,6 +58,16 @@ final class Ui
 	 * Time left without XP per hour, like the XP Tracker's infinity sign.
 	 */
 	static final String INFINITY = FontManager.getRunescapeSmallFont().canDisplay('∞') ? "∞" : "-";
+
+	/**
+	 * " · " between two parts of a line, or " - " when the panel font does not have the middle dot.
+	 */
+	static final String DOT = FontManager.getRunescapeSmallFont().canDisplay('\u00B7') ? " \u00B7 " : " - ";
+
+	/**
+	 * " – " between two dates, or " - " when the panel font does not have the dash.
+	 */
+	static final String DASH = FontManager.getRunescapeSmallFont().canDisplay('\u2013') ? " \u2013 " : " - ";
 
 	private Ui()
 	{

@@ -72,6 +72,11 @@ final class Plan
 	long completedAt;
 	// The plan's name, shown at the top of the Plan tab ("Barrows gloves"); null when it has none
 	String name;
+	// The quests and diaries the plan was made for (their keys in Requirements), shown as checkpoints; empty for a
+	// plan of your own
+	List<String> sources = new ArrayList<>();
+	// When a quest or diary of the plan was seen done, per key (for "Recently reached")
+	Map<String, Long> finishedAt = new LinkedHashMap<>();
 
 	/**
 	 * A plan for the chosen skills: level wanted and training method per skill. Skills already at (or above) the
@@ -343,6 +348,8 @@ final class Plan
 		copy.createdAt = createdAt;
 		copy.completedAt = completedAt;
 		copy.name = name;
+		copy.sources = new ArrayList<>(sources == null ? List.of() : sources);
+		copy.finishedAt = new LinkedHashMap<>(finishedAt == null ? Map.of() : finishedAt);
 		return copy;
 	}
 

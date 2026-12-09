@@ -3,6 +3,7 @@ package com.progressionplanner;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import com.google.gson.Gson;
 import java.util.EnumMap;
@@ -40,6 +41,35 @@ public class DataStoreTest
 		assertEquals(plan.queue.size(), back.queue.size());
 		assertEquals(40, (int) back.target.get("MINING"));
 		assertEquals(plan.queue.get(0).to, back.queue.get(0).to);
+	}
+
+	@Test
+	public void checkpointsComeAlongAndUnknownOnesAreDropped()
+	{
+		Map<Skill, Integer> xp = new EnumMap<>(Skill.class);
+		Map<Skill, Integer> targets = new EnumMap<>(Skill.class);
+		Map<Skill, String> methods = new EnumMap<>(Skill.class);
+		xp.put(Skill.MAGIC, Experience.getXpForLevel(50));
+		targets.put(Skill.MAGIC, 65);
+		methods.put(Skill.MAGIC, Plan.ACTIVE);
+		Plan plan = Plan.of(targets, methods, xp, 0, ProgressionPlannerConfig.Strategy.RANDOM, new Random(3), 0);
+		plan.sources = new java.util.ArrayList<>(java.util.List.of("LUNAR_DIPLOMACY", "NOT_A_QUEST", "LUNAR_DIPLOMACY",
+			"Ardougne Easy Diary"));
+		plan.finishedAt.put("Ardougne Easy Diary", 123L);
+		plan.finishedAt.put("COOKS_ASSISTANT", 5L);
+		plan.finishedAt.put("NOT_A_QUEST", 6L);
+
+		Plan back = store.fromCode(store.toCode(plan));
+
+		assertEquals(java.util.List.of("LUNAR_DIPLOMACY", "Ardougne Easy Diary"), back.sources);
+		// Quests and diaries this version knows (also quests done before the plan's own ones)
+		assertEquals(Map.of("Ardougne Easy Diary", 123L, "COOKS_ASSISTANT", 5L), back.finishedAt);
+		// A plan of an older version has none
+		Plan old = DataStore.valid(new com.google.gson.Gson().fromJson("{\"target\":{\"MAGIC\":65},"
+			+ "\"method\":{\"MAGIC\":\"ACTIVE\"},\"queue\":[{\"skill\":\"MAGIC\",\"from\":50,\"to\":55,"
+			+ "\"method\":\"ACTIVE\"}]}", Plan.class));
+		assertTrue(old.sources.isEmpty());
+		assertTrue(old.finishedAt.isEmpty());
 	}
 
 	@Test

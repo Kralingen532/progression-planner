@@ -57,4 +57,40 @@ public class GoalsViewTest
 		// Very narrow: the left keeps its short text, the right gets the rest
 		assertEquals(54, GoalCard.Columns.split(120, 65, 50, 105, 80));
 	}
+
+	@Test
+	public void planProgressInLevelsOrXp()
+	{
+		java.util.Map<net.runelite.api.Skill, Integer> xp = new java.util.EnumMap<>(net.runelite.api.Skill.class);
+		java.util.Map<net.runelite.api.Skill, Integer> targets = new java.util.EnumMap<>(net.runelite.api.Skill.class);
+		java.util.Map<net.runelite.api.Skill, String> methods = new java.util.EnumMap<>(net.runelite.api.Skill.class);
+		xp.put(net.runelite.api.Skill.MINING, net.runelite.api.Experience.getXpForLevel(10));
+		targets.put(net.runelite.api.Skill.MINING, 90);
+		methods.put(net.runelite.api.Skill.MINING, Plan.AFK);
+		PanelData data = new PanelData();
+		data.plan = Plan.of(targets, methods, xp, 0, ProgressionPlannerConfig.Strategy.RANDOM, new java.util.Random(1), 0);
+		// Halfway in levels (50 of 80), but far from halfway in XP
+		data.skillXp.put(net.runelite.api.Skill.MINING, net.runelite.api.Experience.getXpForLevel(50));
+		data.progressInLevels = true;
+		GoalsView.Estimate levels = GoalsView.Estimate.of(data);
+		assertEquals(50, levels.percent);
+		assertEquals("40 of 80 levels", levels.amountText());
+		data.progressInLevels = false;
+		GoalsView.Estimate inXp = GoalsView.Estimate.of(data);
+		assertEquals(1, inXp.percent);
+		assertEquals(inXp.xpTotal, net.runelite.api.Experience.getXpForLevel(90) - net.runelite.api.Experience.getXpForLevel(10));
+	}
+
+	@Test
+	public void theBarTellsMoreOnHover()
+	{
+		Goal goal = new Goal();
+		goal.startXp = net.runelite.api.Experience.getXpForLevel(66);
+		goal.targetXp = net.runelite.api.Experience.getXpForLevel(68);
+		goal.currentXp = goal.startXp + 1000;
+		String tip = GoalCard.barTooltip(goal);
+		assertEquals(true, tip.contains("2 levels"));
+		assertEquals(true, tip.contains("at level 66"));
+		assertEquals(true, tip.contains(" XP left"));
+	}
 }

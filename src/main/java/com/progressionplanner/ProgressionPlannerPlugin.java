@@ -13,16 +13,19 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Experience;
 import net.runelite.api.GameState;
 import net.runelite.api.MenuAction;
 import net.runelite.api.Skill;
+import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.SpriteID;
 import net.runelite.api.widgets.WidgetUtil;
 import net.runelite.client.audio.AudioPlayer;
 import net.runelite.client.callback.ClientThread;
@@ -32,6 +35,7 @@ import net.runelite.client.events.ClientShutdown;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.RuneScapeProfileChanged;
 import net.runelite.client.game.SkillIconManager;
+import net.runelite.client.game.SpriteManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
@@ -97,6 +101,16 @@ public class ProgressionPlannerPlugin extends Plugin
 	private SkillIconManager skillIconManager;
 
 	@Inject
+	private SpriteManager spriteManager;
+
+	// The game's quest icon, for quests among the checkpoints; null until the game has loaded it
+	private volatile java.awt.image.BufferedImage questIcon;
+	// The game's green achievement diary icon (the quest tab's diary button), for diaries among the checkpoints
+	private volatile java.awt.image.BufferedImage diaryIcon;
+	// Sprite of that diary icon (RuneLite's former SpriteID.TAB_QUESTS_GREEN_ACHIEVEMENT_DIARIES)
+	private static final int DIARY_SPRITE = 1299;
+
+	@Inject
 	private Gson gson;
 
 	@Inject
@@ -132,11 +146,21 @@ public class ProgressionPlannerPlugin extends Plugin
 
 	// The WOM tab: the player's name and the data loaded from Wise Old Man
 	private WomController wom;
-	private volatile boolean historyCollapsed;
 	// The other parts of the Plan tab that are folded away
 	private final Set<String> collapsed = ConcurrentHashMap.newKeySet();
+	// Plan progress in levels instead of XP (the Levels / XP switch)
+	private volatile boolean progressInLevels;
 	// The plan as last copied for the panel (see GoalEngine.fill), for saving it from the panel's thread
 	private volatile Plan planSnapshot;
+	// Which quests and diaries are done (and quest points), last read from the game, for the checkpoints; null
+	// before the first read after logging in
+	private volatile Requirements.Progress planProgress;
+	// The plan's quests and diaries whose levels are all there, for the "Levels ready" pop-up (it shows when one is
+	// added); null until worked out once after logging in or a new plan, so nothing pops up for what was ready already
+	private Set<String> levelsMet;
+	// The checkpoints last worked out, and what they were worked out from (see checkpoints(Plan))
+	private volatile List<Checkpoints.Checkpoint> checkpointCache = List.of();
+	private volatile String checkpointKey = "";
 
 	private int ticks;
 	private long lastTickMillis;
@@ -165,11 +189,22 @@ public class ProgressionPlannerPlugin extends Plugin
 			}
 		});
 		sound = new CelebrationSound(audioPlayer, executor);
+		// The quest icon of the game's quest tab, small, for the checkpoints in the Plan tab
+		spriteManager.getSpriteAsync(SpriteID.SideiconsInterface.QUESTS, 0, image ->
+		{
+			questIcon = image == null ? null : ImageUtil.resizeImage(image, 14, 14);
+			refreshPanel();
+		});
+		spriteManager.getSpriteAsync(DIARY_SPRITE, 0, image ->
+		{
+			diaryIcon = image == null ? null : ImageUtil.resizeImage(image, 14, 14);
+			refreshPanel();
+		});
 		wom = new WomController(okHttpClient, gson, clientThread, config::wiseOldMan, this::refreshPanel);
 
 		store.migrate();
-		historyCollapsed = store.loadCompletedCollapsed();
 		collapsed.addAll(store.loadCollapsed());
+		progressInLevels = store.loadProgressInLevels();
 		goals.load();
 		rates.load(store.loadRates());
 		loadSessions();
@@ -239,6 +274,8 @@ public class ProgressionPlannerPlugin extends Plugin
 			saveSessions();
 			skillXp.clear();
 			questProgress.forget();
+			planProgress = null;
+			levelsMet = null;
 			goals.setSynced(false);
 			refreshPanel();
 		}
@@ -268,6 +305,8 @@ public class ProgressionPlannerPlugin extends Plugin
 		// The XP tracker counts of this account (the other account's were saved when it logged out)
 		loadSessions();
 		canvasSkills.clear();
+		planProgress = null;
+		levelsMet = null;
 		goals.setSynced(false);
 		pendingSync = client.getGameState() == GameState.LOGGED_IN;
 		refreshPanel();
@@ -282,10 +321,12 @@ public class ProgressionPlannerPlugin extends Plugin
 		{
 			pendingSync = false;
 			syncFromClient();
-			// Which quests and diaries are done, for the Plan levels menu option
+			// Which quests and diaries are done, for the Plan levels menu option and the checkpoints
 			loadProgress(progress ->
 			{
 			});
+			levelsMet = null;
+			checkLevelsReady();
 		}
 
 		wom.setPlayer(client.getLocalPlayer() == null ? null : client.getLocalPlayer().getName());
@@ -337,10 +378,124 @@ public class ProgressionPlannerPlugin extends Plugin
 		}
 
 		int xp = event.getXp();
-		skillXp.put(skill, xp);
+		Integer before = skillXp.put(skill, xp);
 		session(skill).onXp(xp, System.currentTimeMillis());
 		goals.onXp(skill, xp);
 		panelDirty = true;
+		if (before != null && Experience.getLevelForXp(xp) > Experience.getLevelForXp(Math.max(0, before)))
+		{
+			checkLevelsReady();
+		}
+	}
+
+	/**
+	 * A quest or diary completed (or a quest point gained): read again which are done, for the checkpoints.
+	 */
+	@Subscribe
+	public void onChatMessage(ChatMessage event)
+	{
+		if (event.getType() == ChatMessageType.GAMEMESSAGE && completesQuestOrDiary(event.getMessage())
+			&& goals.plan() != null && !goals.plan().sources.isEmpty())
+		{
+			readPlanProgress();
+		}
+	}
+
+	/**
+	 * The game's message for a quest, miniquest or achievement diary completed ("Congratulations, you've completed a
+	 * quest: …", "Congratulations! You have completed all of the easy tasks in the … area."); not a level-up.
+	 */
+	static boolean completesQuestOrDiary(String message)
+	{
+		if (message == null)
+		{
+			return false;
+		}
+		String text = message.toLowerCase(java.util.Locale.ROOT);
+		return text.contains("completed a quest") || text.contains("completed a miniquest")
+			|| text.contains("completed all of the") && text.contains("tasks");
+	}
+
+	/**
+	 * The "Levels ready" pop-up: when a level-up gives every level for a quest or diary of the plan. The first time
+	 * after logging in (or a new plan) it only notes what is ready already.
+	 */
+	private void checkLevelsReady()
+	{
+		Plan plan = goals.plan();
+		if (plan == null || plan.sources.isEmpty())
+		{
+			levelsMet = null;
+			return;
+		}
+		if (skillXp.isEmpty())
+		{
+			// Levels not known (logged out): nothing to compare
+			return;
+		}
+		List<Checkpoints.Checkpoint> all = checkpoints(plan);
+		Set<String> now = new java.util.HashSet<>(Checkpoints.levelsMet(all));
+		Set<String> before = levelsMet;
+		levelsMet = now;
+		if (before == null || !config.levelsReadyPopup())
+		{
+			return;
+		}
+		List<String> ready = new ArrayList<>();
+		for (Checkpoints.Checkpoint checkpoint : all)
+		{
+			if (now.contains(checkpoint.item.key) && !before.contains(checkpoint.item.key))
+			{
+				ready.add(checkpoint.name());
+			}
+		}
+		// One pop-up, also when one level-up readies several quests at once
+		if (!ready.isEmpty())
+		{
+			popup.show("Levels ready!", ready.size() == 1 ? "You have every level for " + ready.get(0) + "."
+				: "You have every level for " + ready.size() + " quests and diaries of your plan.", null, false);
+			if (config.celebrationSound())
+			{
+				sound.play(CelebrationSound.GOAL, CelebrationSound.VOLUME);
+			}
+		}
+	}
+
+	/**
+	 * The plan's checkpoints now, worked out again only when something they depend on changed: the plan's quests and
+	 * diaries, a level, what was read from the game, or the boost setting. Not every game tick.
+	 */
+	private List<Checkpoints.Checkpoint> checkpoints(Plan plan)
+	{
+		Checkpoints.Player player = player();
+		StringBuilder key = new StringBuilder();
+		key.append(plan.sources).append('|').append(System.identityHashCode(player.progress)).append('|')
+			.append(player.questPoints).append('|').append(player.boosts).append('|');
+		for (Skill skill : Skill.values())
+		{
+			key.append(player.level(skill)).append(',');
+		}
+		String now = key.toString();
+		if (!now.equals(checkpointKey))
+		{
+			checkpointCache = Checkpoints.of(plan.sources, player);
+			checkpointKey = now;
+		}
+		return checkpointCache;
+	}
+
+	/**
+	 * What the checkpoints are judged by: levels, the quests and diaries done, quest points and the boost setting.
+	 */
+	private Checkpoints.Player player()
+	{
+		Checkpoints.Player player = new Checkpoints.Player();
+		player.skillXp.putAll(skillXp);
+		Requirements.Progress progress = planProgress;
+		player.progress = progress;
+		player.questPoints = progress == null ? -1 : progress.questPoints;
+		player.boosts = config.questBoosts();
+		return player;
 	}
 
 	/**
@@ -426,6 +581,14 @@ public class ProgressionPlannerPlugin extends Plugin
 		onClientThread(() -> goals.switchMethod(skill, method));
 	}
 
+	/**
+	 * Deletes a plan from the History tab, with the goals reached in it.
+	 */
+	void removePlanFromHistory(long startedAt, long endedAt)
+	{
+		onClientThread(() -> goals.removeFromHistory(startedAt, endedAt));
+	}
+
 	void removeGoal(String id)
 	{
 		onClientThread(() -> goals.remove(id));
@@ -444,16 +607,19 @@ public class ProgressionPlannerPlugin extends Plugin
 		onClientThread(goals::clearHistory);
 	}
 
-	void setHistoryCollapsed(boolean collapsed)
-	{
-		historyCollapsed = collapsed;
-		store.saveCompletedCollapsed(collapsed);
-		refreshPanel();
-	}
-
 	/**
 	 * Folds a part of the Plan tab away, or opens it again ("progress", "skills" or "upcoming").
 	 */
+	/**
+	 * Shows plan progress in levels (true) or in XP (false), and remembers it.
+	 */
+	void setProgressInLevels(boolean levels)
+	{
+		progressInLevels = levels;
+		store.saveProgressInLevels(levels);
+		refreshPanel();
+	}
+
 	void setCollapsed(String part, boolean fold)
 	{
 		if (fold)
@@ -499,6 +665,22 @@ public class ProgressionPlannerPlugin extends Plugin
 		refreshPanel();
 	}
 
+	/**
+	 * The game's quest icon (14 by 14), or null while it is not loaded.
+	 */
+	java.awt.image.BufferedImage questIcon()
+	{
+		return questIcon;
+	}
+
+	/**
+	 * The game's achievement diary icon (14 by 14), or null while it is not loaded.
+	 */
+	java.awt.image.BufferedImage diaryIcon()
+	{
+		return diaryIcon;
+	}
+
 	SkillSession session(Skill skill)
 	{
 		return sessions.computeIfAbsent(skill, s -> new SkillSession());
@@ -521,10 +703,22 @@ public class ProgressionPlannerPlugin extends Plugin
 	 * Makes a new plan from the "New plan" window: level and training method per skill. Without any level above
 	 * your current ones there is no plan (and so no goals).
 	 */
-	void setPlan(Map<Skill, Integer> targets, Map<Skill, String> methods, String name)
+	void setPlan(Map<Skill, Integer> targets, Map<Skill, String> methods, String name, List<String> sources)
 	{
-		onClientThread(() -> goals.setPlan(named(Plan.of(targets, methods, skillXp, maxStep(), config.strategy(),
-			new Random(), System.currentTimeMillis()), name)));
+		onClientThread(() ->
+		{
+			Plan plan = named(Plan.of(targets, methods, skillXp, maxStep(), config.strategy(), new Random(),
+				System.currentTimeMillis()), name);
+			if (plan != null && sources != null)
+			{
+				plan.sources = new ArrayList<>(sources);
+			}
+			goals.setPlan(plan);
+			levelsMet = null;
+			checkLevelsReady();
+			// The new plan's quests and diaries: read whether they are done, for its checkpoints
+			readPlanProgress();
+		});
 	}
 
 	/**
@@ -554,7 +748,43 @@ public class ProgressionPlannerPlugin extends Plugin
 	 */
 	void loadProgress(Consumer<Requirements.Progress> then)
 	{
-		questProgress.load(then);
+		questProgress.load(progress ->
+		{
+			onProgress(progress);
+			then.accept(progress);
+		});
+	}
+
+	/**
+	 * Reads again which quests and diaries are done, for the checkpoints (after a new plan, or a quest or diary was
+	 * completed).
+	 */
+	private void readPlanProgress()
+	{
+		questProgress.load(this::onProgress);
+	}
+
+	/**
+	 * What was read from the game (on the Swing thread): kept for the checkpoints, and quests and diaries of the plan
+	 * that are now done are noted with the time, for "Recently reached".
+	 */
+	private void onProgress(Requirements.Progress progress)
+	{
+		if (progress.finished.isEmpty() && progress.started.isEmpty() && progress.questPoints < 0)
+		{
+			// Not logged in: nothing was read
+			return;
+		}
+		// The quests and diaries of the plan, with the quests still to do before them as they were until now: a
+		// quest of the chain finished just now is no longer in the chain worked out with the new progress
+		Set<String> watched = new java.util.HashSet<>();
+		for (Checkpoints.Checkpoint checkpoint : checkpointCache)
+		{
+			watched.add(checkpoint.item.key);
+		}
+		planProgress = progress;
+		long now = System.currentTimeMillis();
+		onClientThread(() -> goals.markFinished(progress.finished, watched, now));
 	}
 
 	// ------------------------------------------------------------------ saved plans
@@ -598,7 +828,14 @@ public class ProgressionPlannerPlugin extends Plugin
 		{
 			copy.completedAt = 0;
 			copy.name = entry.name;
-			onClientThread(() -> goals.setPlan(copy));
+			copy.finishedAt.clear();
+			onClientThread(() ->
+			{
+				goals.setPlan(copy);
+				levelsMet = null;
+				checkLevelsReady();
+				readPlanProgress();
+			});
 		}
 	}
 
@@ -777,13 +1014,23 @@ public class ProgressionPlannerPlugin extends Plugin
 		data.barLabel = config.barLabel();
 		data.levelMarkers = config.levelMarkers();
 		data.roundedTime = config.timeLeftFormat() == ProgressionPlannerConfig.TimeFormat.ROUNDED;
+		data.overview = config.planOverview();
+		data.progressInLevels = progressInLevels;
+		data.questIcon = questIcon != null;
+		data.diaryIcon = diaryIcon != null;
+		// Checkpoints only while the levels are known (not logged out)
+		if (data.plan != null && !data.plan.sources.isEmpty() && !skillXp.isEmpty())
+		{
+			data.checkpoints = checkpoints(data.plan);
+			Requirements.Progress progress = planProgress;
+			data.ironman = progress != null && progress.ironman;
+		}
 		data.upcomingShown = Math.max(1, Math.min(Plan.MAX_UPCOMING, config.upcomingShown()));
 		data.showPlanProgress = config.showPlanProgress();
 		data.showSkillOverview = config.showSkillOverview();
 		data.showUpcoming = config.showUpcoming();
 		data.showCompleted = config.showCompleted();
 		wom.fill(data);
-		data.historyCollapsed = historyCollapsed;
 		data.collapsed.addAll(collapsed);
 		return data;
 	}

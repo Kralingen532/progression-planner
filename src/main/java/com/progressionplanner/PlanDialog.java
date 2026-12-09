@@ -50,6 +50,8 @@ final class PlanDialog
 		final Map<Skill, String> methods = new EnumMap<>(Skill.class);
 		// The plan's name; null when left empty
 		String name;
+		// The quests and diaries chosen (their keys), for the plan's checkpoints
+		final List<String> sources = new ArrayList<>();
 	}
 
 	// Grid columns per skill column: Skill, Now, Goal, Method
@@ -60,10 +62,29 @@ final class PlanDialog
 	}
 
 	/**
+	 * What the window opens with (the quick start buttons in the empty Plan tab): nothing, or the Templates, Quests or
+	 * Diaries choice right away.
+	 */
+	enum Start
+	{
+		NONE,
+		BASE,
+		TEMPLATES,
+		QUESTS,
+		DIARIES
+	}
+
+	static Result show(Component parent, PanelData data, SkillIconManager icons, Requirements.Progress progress,
+		Requirements.Item preset)
+	{
+		return show(parent, data, icons, progress, preset, Start.NONE);
+	}
+
+	/**
 	 * Shows the window (on the Swing thread). Null when cancelled.
 	 */
 	static Result show(Component parent, PanelData data, SkillIconManager icons, Requirements.Progress progress,
-		Requirements.Item preset)
+		Requirements.Item preset, Start start)
 	{
 		// A new plan starts empty; only the Active / AFK choice per skill of the last plan is kept
 		Map<Skill, String> methods = data.plan == null || data.planComplete
@@ -171,6 +192,8 @@ final class PlanDialog
 		// then ticks only the skills it needs, so nothing of an earlier choice, plan or "Every skill to 99" stays.
 		String[] chosenName = {null};
 		String[] chosenKey = {null};
+		// The quests and diaries chosen, for the checkpoints
+		List<String> chosenSources = new ArrayList<>();
 		JLabel forWhat = new JLabel(" ");
 		// The plan's name: filled in by a quest, diary or template, and free to change
 		JTextField nameField = new JTextField(24);
@@ -207,18 +230,25 @@ final class PlanDialog
 				}
 				chosenKey[0] = item.key;
 				chosenName[0] = item.name();
+				chosenSources.clear();
+				chosenSources.add(item.key);
 				choose.accept(Requirements.levels(List.of(item), progress, data.questBoosts));
 			});
 		}
 		JButton templateButton = new JButton("Templates");
+		// The quick start's "Base level" opens Templates with the base level chosen, once
+		boolean[] baseFirst = {start == Start.BASE};
 		templateButton.addActionListener(e ->
 		{
 			Templates.Choice choice = Templates.show(templateButton, progress, data.questBoosts,
-				items -> Requirements.needsLevels(items, progress, data.questBoosts, data.skillXp));
+				items -> Requirements.needsLevels(items, progress, data.questBoosts, data.skillXp), baseFirst[0]);
+			baseFirst[0] = false;
 			if (choice != null)
 			{
 				chosenKey[0] = null;
 				chosenName[0] = String.join(", ", choice.names);
+				chosenSources.clear();
+				chosenSources.addAll(choice.sources);
 				choose.accept(choice.levels);
 			}
 		});
@@ -227,6 +257,7 @@ final class PlanDialog
 		all99.addActionListener(e ->
 		{
 			chosenKey[0] = null;
+			chosenSources.clear();
 			suggestName.accept("Every skill to 99");
 			ticks.forEach((skill, tick) ->
 			{
@@ -264,6 +295,8 @@ final class PlanDialog
 		{
 			chosenKey[0] = preset.key;
 			chosenName[0] = preset.name();
+			chosenSources.clear();
+			chosenSources.add(preset.key);
 			choose.accept(Requirements.levels(List.of(preset), progress, data.questBoosts));
 		}
 
@@ -283,6 +316,13 @@ final class PlanDialog
 		scroll.getVerticalScrollBar().setUnitIncrement(16);
 		content.add(scroll, BorderLayout.CENTER);
 
+		// Quick start: open the chosen list as soon as the window is there
+		JButton first = start == Start.TEMPLATES || start == Start.BASE ? templateButton : start == Start.QUESTS ? questButton
+			: start == Start.DIARIES ? diaryButton : null;
+		if (first != null && preset == null)
+		{
+			javax.swing.SwingUtilities.invokeLater(first::doClick);
+		}
 		while (true)
 		{
 			int answer = JOptionPane.showConfirmDialog(parent, content, title, JOptionPane.OK_CANCEL_OPTION,
@@ -302,6 +342,7 @@ final class PlanDialog
 				}
 			}
 			result.name = nameField.getText().isBlank() ? null : DataStore.cleanName(nameField.getText());
+			result.sources.addAll(chosenSources);
 			if (!result.targets.isEmpty())
 			{
 				return result;

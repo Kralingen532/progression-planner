@@ -13,6 +13,7 @@ import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
 
@@ -66,6 +67,7 @@ final class QuestProgress
 			if (client.getGameState() == GameState.LOGGED_IN)
 			{
 				progress.ironman = client.getVarbitValue(VarbitID.IRONMAN) > 0;
+				progress.questPoints = client.getVarpValue(VarPlayerID.QP);
 				for (Requirements.Item item : Requirements.all())
 				{
 					if (item.isDiary())

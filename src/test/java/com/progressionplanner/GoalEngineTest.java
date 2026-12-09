@@ -55,6 +55,19 @@ public class GoalEngineTest
 		}
 
 		int goalSaves;
+		List<PlanRecord> history = new ArrayList<>();
+
+		@Override
+		List<PlanRecord> loadHistory()
+		{
+			return new ArrayList<>(history);
+		}
+
+		@Override
+		void saveHistory(List<PlanRecord> history)
+		{
+			this.history = new ArrayList<>(history);
+		}
 
 		@Override
 		void saveGoals(List<Goal> goals)
@@ -300,6 +313,62 @@ public class GoalEngineTest
 		assertEquals(active, engine.active(Plan.ACTIVE).id);
 		assertEquals(afk, engine.active(Plan.AFK).id);
 		assertEquals(Plan.ACTIVE, engine.plan().method.get("ATTACK"));
+	}
+
+	@Test
+	public void aReplacedPlanGoesToTheHistoryWithWhatWasReached() throws Exception
+	{
+		want(Skill.ATTACK, 40, 50, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 40, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		Plan first = plan(2);
+		first.createdAt = System.currentTimeMillis() - 1000;
+		first.name = "First";
+		engine.setPlan(first);
+		Goal goal = engine.active(Plan.ACTIVE);
+		int levels = Experience.getLevelForXp(goal.targetXp) - Experience.getLevelForXp(goal.startXp);
+		reach(engine, goal);
+
+		Plan second = plan(2);
+		second.createdAt = System.currentTimeMillis();
+		engine.setPlan(second);
+
+		assertEquals(1, store.history.size());
+		PlanRecord record = store.history.get(0);
+		assertEquals("First", record.name);
+		assertEquals(PlanRecord.REPLACED, record.outcome);
+		assertEquals(1, record.goals);
+		assertEquals(levels, record.levels);
+		assertTrue(record.contains(goal.completedAt));
+
+		// A plan in which nothing was reached leaves no trace
+		engine.setPlan(null);
+		assertEquals(1, store.history.size());
+
+		// Deleting it from the history takes its goals along
+		engine.removeFromHistory(record.startedAt, record.endedAt);
+		assertTrue(store.history.isEmpty());
+		assertNull(find(store.saved, goal.id));
+	}
+
+	@Test
+	public void aCompletedPlanIsKeptAsCompleted()
+	{
+		want(Skill.ATTACK, 40, 41, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		Plan plan = plan(1);
+		plan.createdAt = System.currentTimeMillis() - 1000;
+		engine.setPlan(plan);
+		reach(engine, engine.active(Plan.ACTIVE));
+		assertTrue(engine.plan().complete());
+
+		engine.setPlan(null);
+
+		assertEquals(PlanRecord.COMPLETED, store.history.get(0).outcome);
+		engine.clearHistory();
+		assertTrue(store.history.isEmpty());
 	}
 
 	@Test

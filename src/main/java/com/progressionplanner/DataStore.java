@@ -34,11 +34,14 @@ class DataStore
 	/**
 	 * Version of the saved data. Raise it when the stored format changes and add a step in migrate().
 	 */
-	static final int DATA_VERSION = 18;
+	static final int DATA_VERSION = 19;
 
 	private static final String DATA_VERSION_KEY = "dataVersion";
 	private static final String GOALS_KEY = "goals";
 	private static final String PLAN_KEY = "plan";
+	// Plans that are over, for the History tab
+	private static final String HISTORY_KEY = "planHistory";
+	static final int MAX_HISTORY = 200;
 	private static final String SAVED_PLANS_KEY = "savedPlans";
 	private static final String RATES_KEY = "rateMemory";
 	// The XP tracker counts of every skill (XP gained, actions, time), per account
@@ -54,9 +57,10 @@ class DataStore
 	static final int MAX_SAVED_PLANS = 100;
 	// Saved data that could not be read is kept under its key plus this, so it is not lost when saving again
 	private static final String BROKEN_SUFFIX = ".broken";
-	private static final String COMPLETED_COLLAPSED_KEY = "completedCollapsed";
 	// The other parts of the Plan tab that are folded away ("progress", "skills", "upcoming"), comma separated
 	private static final String COLLAPSED_KEY = "collapsedSections";
+	// Whether plan progress is shown in levels instead of XP (the Levels / XP switch in the Plan tab)
+	private static final String PROGRESS_LEVELS_KEY = "progressInLevels";
 
 	/**
 	 * Settings and data of earlier versions that no longer exist: removed goal types (bosses, clues, quests, diaries,
@@ -81,6 +85,8 @@ class DataStore
 		"goalNotification",
 		// Version 18: the celebration sound always plays at the same volume
 		"celebrationVolume",
+		// Version 19: Completed moved to the History tab, which does not fold
+		"completedCollapsed",
 		// Other goal types (version 6)
 		"notifyOnComplete", "notifyDesktop", "clueAmount", "weightSkills", "weightBosses", "weightClues",
 		"weightQuests", "weightOther", "diaryGoals", "combatGoals", "slayerGoals", "collectionLogGoals", "caEasy",
@@ -154,23 +160,13 @@ class DataStore
 	static boolean isDataKey(String key)
 	{
 		return key != null && (DATA_VERSION_KEY.equals(key) || GOALS_KEY.equals(key) || PLAN_KEY.equals(key)
+			|| HISTORY_KEY.equals(key)
 			|| SAVED_PLANS_KEY.equals(key) || RATES_KEY.equals(key) || SESSIONS_KEY.equals(key)
-			|| COMPLETED_COLLAPSED_KEY.equals(key)
-			|| COLLAPSED_KEY.equals(key)
+			|| COLLAPSED_KEY.equals(key) || PROGRESS_LEVELS_KEY.equals(key)
 			|| key.endsWith(BROKEN_SUFFIX));
 	}
 
 	// ------------------------------------------------------------------ shared by all accounts
-
-	boolean loadCompletedCollapsed()
-	{
-		return Boolean.parseBoolean(configManager.getConfiguration(group, COMPLETED_COLLAPSED_KEY));
-	}
-
-	void saveCompletedCollapsed(boolean collapsed)
-	{
-		configManager.setConfiguration(group, COMPLETED_COLLAPSED_KEY, String.valueOf(collapsed));
-	}
 
 	/**
 	 * Which parts of the Plan tab are folded away (for every account alike).
@@ -195,6 +191,16 @@ class DataStore
 	void saveCollapsed(Set<String> collapsed)
 	{
 		configManager.setConfiguration(group, COLLAPSED_KEY, String.join(",", new TreeSet<>(collapsed)));
+	}
+
+	boolean loadProgressInLevels()
+	{
+		return Boolean.parseBoolean(configManager.getConfiguration(group, PROGRESS_LEVELS_KEY));
+	}
+
+	void saveProgressInLevels(boolean levels)
+	{
+		configManager.setConfiguration(group, PROGRESS_LEVELS_KEY, String.valueOf(levels));
 	}
 
 	// ------------------------------------------------------------------ per account
@@ -260,6 +266,34 @@ class DataStore
 			|| !Plan.ACTIVE.equals(step.method) && !Plan.AFK.equals(step.method)
 			|| step.from < 1 || step.to <= step.from || step.to > 99);
 		plan.name = plan.name == null ? null : cleanName(plan.name);
+		// Checkpoints: only quests and diaries this version knows, each once (older plans have none); the dates
+		// they (or quests before them) were done, for quests this version knows
+		List<String> sources = new ArrayList<>();
+		if (plan.sources != null)
+		{
+			for (String key : plan.sources)
+			{
+				if (key != null && Requirements.get(key) != null && !sources.contains(key)
+					&& sources.size() < Requirements.all().size())
+				{
+					sources.add(key);
+				}
+			}
+		}
+		plan.sources = sources;
+		Map<String, Long> finishedAt = new LinkedHashMap<>();
+		if (plan.finishedAt != null)
+		{
+			plan.finishedAt.forEach((key, time) ->
+			{
+				if (key != null && time != null && time > 0 && Requirements.get(key) != null
+					&& finishedAt.size() < Requirements.all().size())
+				{
+					finishedAt.put(key, time);
+				}
+			});
+		}
+		plan.finishedAt = finishedAt;
 		// More steps than a real plan can have: nothing in such a plan can be trusted
 		return plan.target.isEmpty() || plan.queue.size() > MAX_STEPS ? null : plan;
 	}
@@ -458,6 +492,28 @@ class DataStore
 			return;
 		}
 		writeAccount(PLAN_KEY, gson.toJson(plan));
+	}
+
+	/**
+	 * The plans of this account that are over (History tab), oldest first. Damaged entries are left out.
+	 */
+	List<PlanRecord> loadHistory()
+	{
+		List<PlanRecord> loaded = readList(HISTORY_KEY, new TypeToken<List<PlanRecord>>()
+		{
+		}.getType());
+		loaded.removeIf(record -> record == null || record.endedAt <= 0 || record.startedAt > record.endedAt
+			|| record.goals < 0 || record.levels < 0);
+		for (PlanRecord record : loaded)
+		{
+			record.name = record.name == null ? null : cleanName(record.name);
+		}
+		return loaded;
+	}
+
+	void saveHistory(List<PlanRecord> history)
+	{
+		writeAccount(HISTORY_KEY, gson.toJson(history));
 	}
 
 	void saveGoals(List<Goal> goals)

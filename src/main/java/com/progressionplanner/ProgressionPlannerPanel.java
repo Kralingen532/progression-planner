@@ -11,7 +11,9 @@ import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
+import javax.swing.JPopupMenu;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JToggleButton;
@@ -24,8 +26,9 @@ import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
 
 /**
- * The side panel with two tabs: Plan (your plan and its goals) and WOM (data from Wise Old Man, only when that is
- * switched on). The New plan, Clear plan and Saved plans buttons stay at the bottom of the Plan tab.
+ * The side panel with three tabs: Plan (your plan and its goals), History (your plans and the goals reached in them;
+ * can be turned off) and WOM (data from Wise Old Man, only when that is switched on). The New plan, Clear plan and
+ * Saved plans buttons stay at the bottom of the Plan tab.
  */
 @Slf4j
 class ProgressionPlannerPanel extends PluginPanel
@@ -33,6 +36,7 @@ class ProgressionPlannerPanel extends PluginPanel
 	private enum Tab
 	{
 		GOALS("Plan"),
+		HISTORY("History"),
 		WOM("WOM");
 
 		private final String label;
@@ -46,6 +50,7 @@ class ProgressionPlannerPanel extends PluginPanel
 	private final ProgressionPlannerPlugin plugin;
 	private final WomView womView;
 	private final GoalsView goalsView;
+	private final HistoryView historyView;
 	private final JToggleButton[] tabButtons = new JToggleButton[Tab.values().length];
 	private final JPanel content = Ui.column();
 	private final JPanel tabs;
@@ -61,11 +66,9 @@ class ProgressionPlannerPanel extends PluginPanel
 	// The last drawing problem logged (see logProblem); null after a successful draw
 	private String lastProblem;
 
-	// "New plan", always at the bottom of the panel on the Plan tab; with a plan running it warns first
-	private final JButton planButton = Ui.button("New plan", null);
-	// Under "New plan", only with a plan: deletes the plan and its open goals, after asking
-	private final JButton clearButton = Ui.button("Clear plan", null);
-	private final JButton savedButton = Ui.button("Saved plans", null);
+	// "Plan", always at the bottom of the panel on the Plan tab: one menu with New plan, Saved plans, Save current
+	// plan, Rename plan and Clear plan
+	private final JButton planButton = Ui.button("Plan menu", null);
 	private final JPanel buttons = new JPanel(new BorderLayout(0, 2));
 
 	ProgressionPlannerPanel(ProgressionPlannerPlugin plugin, SkillIconManager icons)
@@ -76,6 +79,8 @@ class ProgressionPlannerPanel extends PluginPanel
 		this.womView = new WomView(plugin, icons);
 		this.goalsView = new GoalsView(plugin, icons);
 		goalsView.setAfterDrag(this::showNewest);
+		this.historyView = new HistoryView(plugin, icons);
+		historyView.setRebuild(this::render);
 
 		tabs = new JPanel(new GridLayout(1, 0, 2, 0));
 		tabs.setOpaque(false);
@@ -117,39 +122,15 @@ class ProgressionPlannerPanel extends PluginPanel
 		scroll.getViewport().setBackground(ColorScheme.DARK_GRAY_COLOR);
 		add(scroll, BorderLayout.CENTER);
 
-		planButton.setToolTipText("Make a new plan: levels to reach; the plugin makes small goals to get there");
+		planButton.setToolTipText("New plan, saved plans, rename or clear your plan");
+		planButton.setForeground(Ui.ORANGE);
 		planButton.addActionListener(e ->
 		{
-			if (data != null && confirmChangePlan(data))
-			{
-				goalsView.openPlanDialog(planButton, data);
-			}
-		});
-		clearButton.setToolTipText("Delete your plan and its open goals; your completed goals stay");
-		clearButton.addActionListener(e ->
-		{
-			int answer = JOptionPane.showConfirmDialog(clearButton,
-				"<html><body style='width: 260px'>Delete your plan? The progress of your current goals is lost. "
-					+ "Completed goals stay.<br><br>Tip: save your plan first under Saved plans, to use it again "
-					+ "later.</body></html>", "Clear plan", JOptionPane.OK_CANCEL_OPTION,
-				JOptionPane.WARNING_MESSAGE);
-			if (answer == JOptionPane.OK_OPTION)
-			{
-				plugin.clearPlan();
-			}
+			JPopupMenu menu = planMenu();
+			menu.show(planButton, 0, -menu.getPreferredSize().height);
 		});
 		buttons.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		savedButton.setToolTipText("Save your plan to use again later, or copy it as a code");
-		savedButton.addActionListener(e ->
-		{
-			if (data != null)
-			{
-				SavedPlansDialog.show(savedButton, plugin, data);
-			}
-		});
-		buttons.add(planButton, BorderLayout.NORTH);
-		buttons.add(clearButton, BorderLayout.CENTER);
-		buttons.add(savedButton, BorderLayout.SOUTH);
+		buttons.add(planButton, BorderLayout.CENTER);
 		add(buttons, BorderLayout.SOUTH);
 
 		// Built again when it comes into view and something changed while it was hidden
@@ -229,11 +210,14 @@ class ProgressionPlannerPanel extends PluginPanel
 
 	private void render()
 	{
-		// The WOM tab only shows when Wise Old Man is switched on; with one tab left the tab bar is hidden
+		// The WOM tab only shows when Wise Old Man is switched on, the History tab unless it is turned off; with one
+		// tab left the tab bar is hidden
 		boolean wom = data != null && data.womEnabled;
+		boolean history = data == null || data.showCompleted;
 		tabButtons[Tab.WOM.ordinal()].setVisible(wom);
-		tabs.setVisible(wom);
-		if (!wom && current == Tab.WOM)
+		tabButtons[Tab.HISTORY.ordinal()].setVisible(history);
+		tabs.setVisible(wom || history);
+		if (!wom && current == Tab.WOM || !history && current == Tab.HISTORY)
 		{
 			current = Tab.GOALS;
 			tabButtons[Tab.GOALS.ordinal()].setSelected(true);
@@ -242,13 +226,13 @@ class ProgressionPlannerPanel extends PluginPanel
 		renderedLive = dataLive;
 
 		buttons.setVisible(current == Tab.GOALS);
-		clearButton.setVisible(data != null && data.plan != null);
 		content.removeAll();
 		if (data != null)
 		{
 			try
 			{
-				content.add(current == Tab.WOM ? womView.build(data) : goalsView.build(data));
+				content.add(current == Tab.WOM ? womView.build(data)
+					: current == Tab.HISTORY ? historyView.build(data) : goalsView.build(data));
 				lastProblem = null;
 			}
 			catch (RuntimeException e)
@@ -262,6 +246,80 @@ class ProgressionPlannerPanel extends PluginPanel
 		}
 		content.revalidate();
 		content.repaint();
+	}
+
+	/**
+	 * The Plan menu: New plan and Saved plans always; with a plan also Save current plan, Rename plan and Clear plan.
+	 */
+	private JPopupMenu planMenu()
+	{
+		JPopupMenu menu = new JPopupMenu();
+		boolean hasPlan = data != null && data.plan != null;
+		menu.add(menuItem("New plan...", "Make a new plan: levels to reach; the plugin makes small goals to get there",
+			() ->
+			{
+				if (data != null && confirmChangePlan(data))
+				{
+					goalsView.openPlanDialog(planButton, data);
+				}
+			}));
+		menu.add(menuItem("Saved plans...", "Plans you saved, to use again", () ->
+		{
+			if (data != null)
+			{
+				SavedPlansDialog.show(planButton, plugin, data);
+			}
+		}));
+		if (hasPlan)
+		{
+			menu.add(menuItem("Save current plan...", "Keep this plan, with what is left of it, to use again later",
+				() ->
+				{
+					String name = Ui.askName(planButton, "Save plan", data.plan.name);
+					if (name != null && !name.isEmpty() && !plugin.saveCurrentPlan(name))
+					{
+						JOptionPane.showMessageDialog(planButton, "You can keep up to " + DataStore.MAX_SAVED_PLANS
+							+ " saved plans. Delete one under Saved plans first.", "Save plan",
+							JOptionPane.INFORMATION_MESSAGE);
+					}
+				}));
+			menu.addSeparator();
+			menu.add(menuItem("Rename plan...", null, () ->
+			{
+				String name = Ui.askName(planButton, "Rename plan", data.plan.name);
+				if (name != null)
+				{
+					plugin.renamePlan(name);
+				}
+			}));
+			JMenuItem clear = menuItem("Clear plan...", "Delete your plan and its open goals; your completed goals stay",
+				() ->
+				{
+					int answer = JOptionPane.showConfirmDialog(planButton,
+						"<html><body style='width: 260px'>Delete your plan? The progress of your current goals is "
+							+ "lost. Completed goals stay.<br><br>Tip: save your plan first, to use it again "
+							+ "later.</body></html>", "Clear plan", JOptionPane.OK_CANCEL_OPTION,
+						JOptionPane.WARNING_MESSAGE);
+					if (answer == JOptionPane.OK_OPTION)
+					{
+						plugin.clearPlan();
+					}
+				});
+			clear.setForeground(Ui.RED);
+			menu.add(clear);
+		}
+		return menu;
+	}
+
+	private static JMenuItem menuItem(String text, String tooltip, Runnable action)
+	{
+		JMenuItem item = new JMenuItem(text);
+		if (tooltip != null)
+		{
+			item.setToolTipText(tooltip);
+		}
+		item.addActionListener(e -> action.run());
+		return item;
 	}
 
 	/**

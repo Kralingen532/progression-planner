@@ -84,10 +84,15 @@ final class Requirements
 		final boolean miniquest;
 		final Map<Skill, Level> skills;
 		final Map<Skill, Level> ironSkills;
+		// Quests to do first; those in startedOnly only have to be started
 		final List<String> prereqs;
+		final Set<String> startedOnly;
+		// Combat level and quest points needed (0: none)
+		final int combat;
+		final int questPoints;
 
 		private Item(String key, Quest quest, String diaryName, int varbit, boolean members, boolean miniquest,
-			String skills, String iron, String prereqs)
+			String skills, String iron, String prereqs, int combat, int questPoints)
 		{
 			this.key = key;
 			this.quest = quest;
@@ -97,17 +102,34 @@ final class Requirements
 			this.miniquest = miniquest;
 			this.skills = parse(skills);
 			this.ironSkills = iron.isEmpty() ? this.skills : parse(iron);
-			this.prereqs = prereqs.isEmpty() ? List.of() : List.of(prereqs.split(" "));
+			List<String> keys = new ArrayList<>();
+			Set<String> started = new HashSet<>();
+			for (String part : prereqs.isEmpty() ? new String[0] : prereqs.split(" "))
+			{
+				String prereq = part.endsWith("~") ? part.substring(0, part.length() - 1) : part;
+				keys.add(prereq);
+				if (part.endsWith("~"))
+				{
+					started.add(prereq);
+				}
+			}
+			this.prereqs = List.copyOf(keys);
+			this.startedOnly = Set.copyOf(started);
+			this.combat = combat;
+			this.questPoints = questPoints;
 		}
 
-		static Item quest(Quest quest, boolean members, boolean miniquest, String skills, String iron, String prereqs)
+		static Item quest(Quest quest, boolean members, boolean miniquest, String skills, String iron, String prereqs,
+			int combat, int questPoints)
 		{
-			return new Item(quest.name(), quest, null, -1, members, miniquest, skills, iron, prereqs);
+			return new Item(quest.name(), quest, null, -1, members, miniquest, skills, iron, prereqs, combat,
+				questPoints);
 		}
 
-		static Item diary(String name, int varbit, String skills, String iron, String prereqs)
+		static Item diary(String name, int varbit, String skills, String iron, String prereqs, int combat,
+			int questPoints)
 		{
-			return new Item(name, null, name, varbit, true, false, skills, iron, prereqs);
+			return new Item(name, null, name, varbit, true, false, skills, iron, prereqs, combat, questPoints);
 		}
 
 		boolean isDiary()
@@ -178,6 +200,8 @@ final class Requirements
 		final Set<String> finished = new HashSet<>();
 		final Set<String> started = new HashSet<>();
 		boolean ironman;
+		// Quest points, or -1 when not known
+		int questPoints = -1;
 	}
 
 	static Collection<Item> all()

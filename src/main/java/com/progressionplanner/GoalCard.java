@@ -40,7 +40,7 @@ final class GoalCard
 
 	static JPanel create(Goal goal, PanelData data, SkillIconManager icons)
 	{
-		return goal.status == Goal.Status.COMPLETED ? completed(goal, icons) : tracker(goal, data, icons);
+		return tracker(goal, data, icons);
 	}
 
 	// ------------------------------------------------------------------ open goals
@@ -61,7 +61,7 @@ final class GoalCard
 		String name = Plan.name(goal.skill);
 		JLabel title = Ui.label("<html>" + name + " &nbsp;<font color='#" + hex(Ui.DIM) + "'>"
 			+ GoalsView.methodName(goal.method) + "</font></html>", Font.BOLD, -0.5f, Color.WHITE, SwingConstants.LEFT);
-		title.setToolTipText(title(goal));
+		title.setToolTipText(title(goal) + countsToward(goal, data));
 		info.add(title);
 		String[][] cells = cells(goal, data);
 		Columns columns = new Columns();
@@ -77,11 +77,50 @@ final class GoalCard
 
 		// The filled part grows with the goal; while the skill is paused the bar is one shade darker
 		boolean paused = data.session(goal).paused(data.now, data.pauseMillis);
-		card.add(new TrackerBar(goal.progress(), barColor(goal), paused,
+		TrackerBar bar = new TrackerBar(goal.progress(), barColor(goal), paused,
 			"Lvl. " + Experience.getLevelForXp(goal.startXp), centerText(goal, data),
 			"Lvl. " + Experience.getLevelForXp(goal.targetXp),
-			data.levelMarkers ? levelMarks(goal) : new double[0]), BorderLayout.SOUTH);
+			data.levelMarkers ? levelMarks(goal) : new double[0]);
+		bar.setToolTipText(barTooltip(goal));
+		card.add(bar, BorderLayout.SOUTH);
 		return card;
+	}
+
+	/**
+	 * More about a goal, on the bar: XP now and needed, what is left in XP and levels, and when it started.
+	 */
+	static String barTooltip(Goal goal)
+	{
+		int from = Experience.getLevelForXp(goal.startXp);
+		int to = Experience.getLevelForXp(goal.targetXp);
+		int now = Experience.getLevelForXp(Math.max(0, goal.currentXp));
+		int levelsLeft = Math.max(0, to - now);
+		String started = goal.createdAt > 0 ? "Started " + HistoryView.day(goal.createdAt) + " at level " + from
+			: "Started at level " + from;
+		return "<html>" + Ui.shortNumber(goal.currentXp) + " / " + Ui.shortNumber(goal.targetXp) + " XP<br>"
+			+ Ui.shortNumber(goal.remaining()) + " XP left · " + levelsLeft + (levelsLeft == 1 ? " level" : " levels")
+			+ "<br>" + started + "</html>";
+	}
+
+	/**
+	 * " · counts toward Lunar Diplomacy, Dream Mentor (+2 more)": the quests and diaries of the plan this goal helps
+	 * toward; empty when none.
+	 */
+	static String countsToward(Goal goal, PanelData data)
+	{
+		if (data.checkpoints.isEmpty() || goal.skill == null)
+		{
+			return "";
+		}
+		List<String> names = Checkpoints.countsToward(data.checkpoints, goal.skill,
+			Experience.getLevelForXp(goal.startXp), data.ironman);
+		if (names.isEmpty())
+		{
+			return "";
+		}
+		int shown = Math.min(3, names.size());
+		String text = String.join(", ", names.subList(0, shown));
+		return " · counts toward " + text + (names.size() > shown ? " (+" + (names.size() - shown) + " more)" : "");
 	}
 
 	/**
@@ -541,36 +580,6 @@ final class GoalCard
 			Ui.shadowText(g2, right, w - 4 - metrics.stringWidth(right), y, ends);
 			g2.dispose();
 		}
-	}
-
-	// ------------------------------------------------------------------ completed goals
-
-	private static JPanel completed(Goal goal, SkillIconManager icons)
-	{
-		JPanel card = new JPanel(new BorderLayout(4, 0));
-		card.setBackground(Ui.COMPLETED);
-		card.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
-
-		JLabel icon = Ui.iconLabel();
-		Ui.setSkillIcon(icon, icons, goal.skill);
-		card.add(icon, BorderLayout.WEST);
-
-		String date = goal.completedAt <= 0 ? "Completed"
-			: "Completed " + Ui.date(Instant.ofEpochMilli(goal.completedAt).atZone(ZoneId.systemDefault()).toLocalDate());
-		card.add(Ui.rows(
-			Ui.label(title(goal), Font.BOLD, -0.5f, Color.WHITE, SwingConstants.LEFT),
-			Ui.label(date, Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT)), BorderLayout.CENTER);
-
-		JLabel check = Ui.symbol("✔", 0f, Color.WHITE);
-		check.setOpaque(true);
-		check.setBackground(Ui.GREEN.darker());
-		check.setBorder(BorderFactory.createLineBorder(Ui.GREEN));
-		check.setPreferredSize(new Dimension(20, 20));
-		JPanel east = new JPanel(new BorderLayout());
-		east.setOpaque(false);
-		east.add(check, BorderLayout.CENTER);
-		card.add(east, BorderLayout.EAST);
-		return card;
 	}
 
 	// ------------------------------------------------------------------ helpers
