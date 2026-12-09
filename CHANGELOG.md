@@ -27,6 +27,8 @@ Ideas for a later version. Nothing here is promised.
 
 ### New
 
+- After updating, a short red message in the chat at the next login says the plugin was updated and where to read
+  what changed. Once per version; new users do not get it.
 - The parts of the Plan tab (Current plan, Current goals, Overview, Skills in your plan, Upcoming goals) can be put in
   another order: drag a title up or down; an orange line shows where it goes. Right-click a title for "Reset panel
   order". Clicking a title still folds it.

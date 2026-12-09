@@ -59,6 +59,8 @@ class DataStore
 	private static final String BROKEN_SUFFIX = ".broken";
 	// The other parts of the Plan tab that are folded away ("progress", "skills", "upcoming"), comma separated
 	private static final String COLLAPSED_KEY = "collapsedSections";
+	// The plugin version whose "updated" chat message was shown (or that was the first one used)
+	private static final String SEEN_VERSION_KEY = "seenVersion";
 	// The order of the parts of the Plan tab, comma separated (see GoalsView.PARTS)
 	private static final String PART_ORDER_KEY = "panelOrder";
 	// Whether plan progress is shown in levels instead of XP (the Levels / XP switch in the Plan tab)
@@ -165,6 +167,7 @@ class DataStore
 			|| HISTORY_KEY.equals(key)
 			|| SAVED_PLANS_KEY.equals(key) || RATES_KEY.equals(key) || SESSIONS_KEY.equals(key)
 			|| COLLAPSED_KEY.equals(key) || PROGRESS_LEVELS_KEY.equals(key) || PART_ORDER_KEY.equals(key)
+			|| SEEN_VERSION_KEY.equals(key)
 			|| key.endsWith(BROKEN_SUFFIX));
 	}
 
@@ -193,6 +196,30 @@ class DataStore
 	void saveCollapsed(Set<String> collapsed)
 	{
 		configManager.setConfiguration(group, COLLAPSED_KEY, String.join(",", new TreeSet<>(collapsed)));
+	}
+
+	/**
+	 * Whether the "updated" chat message is still to be shown for this version: only for someone who used the plugin
+	 * before (it saved data) and has not seen it yet. A new user does not get it; this version counts as seen. Call
+	 * before migrate, which saves the data version.
+	 */
+	boolean updateNoticeDue(String version)
+	{
+		if (version.equals(configManager.getConfiguration(group, SEEN_VERSION_KEY)))
+		{
+			return false;
+		}
+		if (configManager.getConfiguration(group, DATA_VERSION_KEY) == null)
+		{
+			saveSeenVersion(version);
+			return false;
+		}
+		return true;
+	}
+
+	void saveSeenVersion(String version)
+	{
+		configManager.setConfiguration(group, SEEN_VERSION_KEY, version);
 	}
 
 	/**

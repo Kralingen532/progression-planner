@@ -29,6 +29,8 @@ import net.runelite.api.gameval.SpriteID;
 import net.runelite.api.widgets.WidgetUtil;
 import net.runelite.client.audio.AudioPlayer;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.chat.ChatMessageManager;
+import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ClientShutdown;
@@ -41,6 +43,7 @@ import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.util.ColorUtil;
 import net.runelite.client.util.ImageUtil;
 import okhttp3.OkHttpClient;
 
@@ -63,6 +66,10 @@ import okhttp3.OkHttpClient;
 public class ProgressionPlannerPlugin extends Plugin
 {
 	static final String DISPLAY_NAME = "Progression Planner";
+	// This version, for the one-time "updated" message in the chat (keep it the same as runelite-plugin.properties)
+	static final String VERSION = "1.1.0";
+	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.1 with new features and fixes. "
+		+ "See its support page for what changed.";
 
 	// Never rename this: all saved goals and settings are stored under this group
 	// The plugin started as "Goal Ladder": the saved settings and goals stay under this name
@@ -72,6 +79,9 @@ public class ProgressionPlannerPlugin extends Plugin
 	// when something changed), and always when logging out, when the plugin stops and when RuneLite is closed
 	private static final int SAVE_TICKS = 50;
 	private static final String WOM_KEY = "wiseOldMan";
+
+	@Inject
+	private ChatMessageManager chatMessageManager;
 
 	@Inject
 	private Client client;
@@ -148,6 +158,8 @@ public class ProgressionPlannerPlugin extends Plugin
 	private WomController wom;
 	// The other parts of the Plan tab that are folded away
 	private final Set<String> collapsed = ConcurrentHashMap.newKeySet();
+	// Whether to say in the chat, at the next login, that the plugin was updated
+	private volatile boolean updateNotice;
 	// The order of the parts of the Plan tab
 	private volatile List<String> partOrder = new ArrayList<>(GoalsView.PARTS);
 	// Plan progress in levels instead of XP (the Levels / XP switch)
@@ -204,6 +216,8 @@ public class ProgressionPlannerPlugin extends Plugin
 		});
 		wom = new WomController(okHttpClient, gson, clientThread, config::wiseOldMan, this::refreshPanel);
 
+		// Someone who used an earlier version gets the "updated" message once; a new user does not
+		updateNotice = store.updateNoticeDue(VERSION);
 		store.migrate();
 		collapsed.addAll(store.loadCollapsed());
 		partOrder = store.loadPartOrder();
@@ -261,6 +275,15 @@ public class ProgressionPlannerPlugin extends Plugin
 		if (event.getGameState() == GameState.LOGGED_IN)
 		{
 			pendingSync = true;
+			if (updateNotice)
+			{
+				updateNotice = false;
+				chatMessageManager.queue(QueuedMessage.builder()
+					.type(ChatMessageType.GAMEMESSAGE)
+					.runeLiteFormattedMessage(ColorUtil.wrapWithColorTag(UPDATE_MESSAGE, java.awt.Color.RED))
+					.build());
+				store.saveSeenVersion(VERSION);
+			}
 		}
 		else if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
