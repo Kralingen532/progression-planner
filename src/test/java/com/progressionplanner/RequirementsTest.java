@@ -138,4 +138,32 @@ public class RequirementsTest
 		assertTrue(Requirements.needsLevels(List.of(diary), progress, false, low));
 		assertFalse(Requirements.needsLevels(List.of(diary), progress, false, maxed));
 	}
+
+	@Test
+	public void aStartedQuestThatMustBeFinishedStillCounts()
+	{
+		// Regicide needs Underground Pass finished: having only started it, its Ranged 25 is still needed
+		Requirements.Progress progress = new Requirements.Progress();
+		progress.started.add("UNDERGROUND_PASS");
+		java.util.Map<net.runelite.api.Skill, Integer> levels =
+			Requirements.levels(java.util.List.of(Requirements.get("REGICIDE")), progress, false);
+		assertEquals(Integer.valueOf(25), levels.get(net.runelite.api.Skill.RANGED));
+		assertEquals(Integer.valueOf(56), levels.get(net.runelite.api.Skill.AGILITY));
+	}
+
+	@Test
+	public void aQuestThatOnlyHasToBeStartedIsDoneOnceStarted()
+	{
+		// Curse of the Empty Lord only needs Desert Treasure I started: then none of its levels are needed
+		Requirements.Item curse = Requirements.get("CURSE_OF_THE_EMPTY_LORD");
+		Requirements.Progress none = new Requirements.Progress();
+		assertEquals(Integer.valueOf(50), Requirements.levels(java.util.List.of(curse), none, false)
+			.get(net.runelite.api.Skill.MAGIC));
+		Requirements.Progress started = new Requirements.Progress();
+		started.started.add("DESERT_TREASURE_I");
+		assertTrue(Requirements.levels(java.util.List.of(curse), started, false).isEmpty());
+		assertTrue(Requirements.done(curse, "DESERT_TREASURE_I", started));
+		started.started.add("UNDERGROUND_PASS");
+		assertFalse(Requirements.done(Requirements.get("REGICIDE"), "UNDERGROUND_PASS", started));
+	}
 }

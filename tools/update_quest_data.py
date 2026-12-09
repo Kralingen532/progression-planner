@@ -7,11 +7,13 @@ Run it from the plugin's folder when new quests have come out (after RuneLite it
     python3 tools/update_quest_data.py
 
 (or, with a copy of Quest Helper you already have: python3 tools/update_quest_data.py path/to/quest-helper)
+(or, to make the same data again from a known Quest Helper commit: python3 tools/update_quest_data.py --commit <hash>)
 
 It downloads the Quest Helper plugin (github.com/Zoinkwiz/quest-helper, BSD 2-Clause) into a temporary folder,
 reads every quest's, miniquest's and achievement diary's skill requirements, combat level, quest points and
 prerequisite quests (and whether a prerequisite only has to be started) from it, and
-writes RequirementData.java again. The release order of the quests already in the list is kept; new quests are
+writes RequirementData.java again, with the Quest Helper commit it used in its comment (so the data can be made
+again exactly with --commit). The release order of the quests already in the list is kept; new quests are
 added at the end, because new quests are the newest. It then prints what changed. Check the changes, then run
 ./gradlew build.
 
@@ -203,19 +205,56 @@ def old_data(text):
 	return order, lines
 
 
+def commit_of(folder):
+	"""The Quest Helper commit in a folder, or None when it is not a git checkout."""
+	try:
+		return subprocess.run(['git', '-C', folder, 'rev-parse', 'HEAD'], check=True, capture_output=True,
+			text=True).stdout.strip()
+	except (subprocess.CalledProcessError, FileNotFoundError):
+		return None
+
+
+def with_commit(text, commit):
+	"""Writes the Quest Helper commit used into RequirementData's comment (replacing the one there)."""
+	line = ' * Quest Helper commit: %s\n' % (commit or 'unknown (not a git checkout)')
+	if re.search(r'^ \* Quest Helper commit: .*\n', text, re.M):
+		return re.sub(r'^ \* Quest Helper commit: .*\n', line, text, count=1, flags=re.M)
+	end = text.index(' */\nfinal class RequirementData')
+	return text[:end] + ' *\n' + line + text[end:]
+
+
 def main():
 	if not os.path.exists(TARGET):
 		sys.exit('Run this from the plugin folder: RequirementData.java not found at ' + TARGET)
 	old_text = open(TARGET).read()
 	order, old_lines = old_data(old_text)
 
-	if len(sys.argv) > 1:
-		items = read_quest_helper(sys.argv[1])
+	args = sys.argv[1:]
+	pinned = None
+	if '--commit' in args:
+		i = args.index('--commit')
+		if i + 1 >= len(args):
+			sys.exit('--commit needs a Quest Helper commit hash')
+		pinned = args[i + 1]
+		del args[i:i + 2]
+
+	if args:
+		items = read_quest_helper(args[0])
+		commit = commit_of(args[0])
 	else:
 		with tempfile.TemporaryDirectory() as tmp:
-			print('Downloading Quest Helper...')
-			subprocess.run(['git', 'clone', '-q', '--depth', '1', REPO, tmp + '/qh'], check=True)
-			items = read_quest_helper(tmp + '/qh')
+			qh = tmp + '/qh'
+			if pinned:
+				print('Downloading Quest Helper at commit %s...' % pinned)
+				subprocess.run(['git', 'init', '-q', qh], check=True)
+				subprocess.run(['git', '-C', qh, 'fetch', '-q', '--depth', '1', REPO, pinned], check=True)
+				subprocess.run(['git', '-C', qh, 'checkout', '-q', 'FETCH_HEAD'], check=True)
+			else:
+				print('Downloading Quest Helper...')
+				subprocess.run(['git', 'clone', '-q', '--depth', '1', REPO, qh], check=True)
+			items = read_quest_helper(qh)
+			commit = commit_of(qh)
+	print('Quest Helper commit: %s' % (commit or 'unknown'))
 
 	quests = sorted(k for k, v in items.items() if v['kind'] != 'ACHIEVEMENT_DIARY')
 	diaries = [k for k, v in items.items() if v['kind'] == 'ACHIEVEMENT_DIARY']
@@ -258,6 +297,7 @@ def main():
 		+ '"Quests" and "Diaries".\n	 */\n'
 		+ '	static final List<String> RELEASE_ORDER = List.of(\n' + '\n'.join(order_lines) + ');\n\n'
 		+ old_text[end:])
+	new_text = with_commit(new_text, commit)
 	open(TARGET, 'w').write(new_text)
 
 	_, new_lines = old_data(new_text)

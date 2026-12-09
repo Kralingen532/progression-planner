@@ -161,7 +161,9 @@ final class WomController
 		refreshPanel.run();
 		WiseOldMan.load(http, gson, name).thenAccept(result ->
 		{
-			if (name.equals(playerName))
+			// Only for the player still logged in, and not after Wise Old Man was switched off meanwhile
+			boolean samePlayer = name.equals(playerName);
+			if (samePlayer && enabled.getAsBoolean())
 			{
 				data = result;
 			}
@@ -169,7 +171,15 @@ final class WomController
 			clientThread.invokeLater(() ->
 			{
 				refreshPanel.run();
-				loadChart();
+				if (samePlayer)
+				{
+					loadChart();
+				}
+				else
+				{
+					// Another account logged in while this was loading: load that account's data now
+					refresh();
+				}
 			});
 		});
 	}
@@ -199,7 +209,7 @@ final class WomController
 			{
 				current.failedCharts.add(key);
 			}
-			else
+			else if (enabled.getAsBoolean())
 			{
 				current.charts.put(key, points);
 			}

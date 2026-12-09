@@ -66,8 +66,9 @@ import okhttp3.OkHttpClient;
 public class ProgressionPlannerPlugin extends Plugin
 {
 	static final String DISPLAY_NAME = "Progression Planner";
-	// This version, for the one-time "updated" message in the chat (keep it the same as runelite-plugin.properties)
-	static final String VERSION = "1.1.0";
+	// The version the one-time "updated" message in the chat is about: shown once per new 1.x version, not for fixes
+	// such as 1.1.1 (change it together with UPDATE_MESSAGE)
+	static final String VERSION = "1.1";
 	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.1 with new features and fixes. "
 		+ "See its support page for what changed.";
 
@@ -309,15 +310,27 @@ public class ProgressionPlannerPlugin extends Plugin
 
 	/**
 	 * RuneLite is closing (also while logged in, when there is no logout): save everything once more. RuneLite writes
-	 * its settings to disk after the plugins had their turn. This runs on RuneLite's shutdown thread; a game tick
-	 * saving at the same moment writes the same data, so whichever write comes last is just as good.
+	 * its settings to disk after the plugins had their turn. The goals, rates and trackers are changed on the client
+	 * thread, so they are saved there too (never while a game tick changes them); RuneLite waits for it.
 	 */
 	@Subscribe
 	public void onClientShutdown(ClientShutdown event)
 	{
-		goals.flush();
-		saveRates();
-		saveSessions();
+		java.util.concurrent.CompletableFuture<Void> saved = new java.util.concurrent.CompletableFuture<>();
+		clientThread.invoke(() ->
+		{
+			try
+			{
+				goals.flush();
+				saveRates();
+				saveSessions();
+			}
+			finally
+			{
+				saved.complete(null);
+			}
+		});
+		event.waitFor(saved);
 	}
 
 	@Subscribe

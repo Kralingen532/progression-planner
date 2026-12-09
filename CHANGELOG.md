@@ -10,6 +10,20 @@ Ideas for a later version. Nothing here is promised.
 - Goals past level 99 and XP goals: virtual levels up to 126, XP goals up to 200M, and goals as an amount of XP
   ("gain 300k Attack XP").
 
+## 1.1.1 (2026-12-09)
+
+### Fixes
+
+- A quest that must be finished before another no longer counts as done once it is started. Only quests that just
+  have to be started (such as Desert Treasure I for Curse of the Empty Lord) count as done when started, so the levels
+  of a started but unfinished quest stay in the plan and the checkpoints.
+- WOM tab: when you switch accounts while Wise Old Man data is still loading, the new account's data is loaded right
+  after. Data that arrives after Wise Old Man was switched off is no longer kept.
+- Saving when RuneLite closes now happens on the client thread, never at the same moment as a game tick changes the
+  goals.
+- The quest data tool writes the Quest Helper commit it used into the data, and can make the same data again from
+  that commit.
+
 ## 1.1.0 (2026-12-09)
 
 ### Fixes

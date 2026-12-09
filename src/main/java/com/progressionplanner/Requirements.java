@@ -304,13 +304,22 @@ final class Requirements
 			for (String key : item.prereqs)
 			{
 				Item prereq = BY_KEY.get(key);
-				if (prereq != null && !progress.finished.contains(key) && !progress.started.contains(key))
+				if (prereq != null && !done(item, key, progress))
 				{
 					todo.add(prereq);
 				}
 			}
 		}
 		return levels;
+	}
+
+	/**
+	 * Whether a quest to do before an item is taken care of: finished, or started where starting it is enough.
+	 */
+	static boolean done(Item item, String prereq, Progress progress)
+	{
+		return progress.finished.contains(prereq)
+			|| item.startedOnly.contains(prereq) && progress.started.contains(prereq);
 	}
 
 	/**

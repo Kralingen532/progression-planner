@@ -67,7 +67,10 @@ final class GoalEngine
 			|| goal.startXp > goal.targetXp);
 	}
 
-	void save()
+	/**
+	 * Saves the plan and goals. Synchronized, so two saves (a game tick and RuneLite stopping) never write at once.
+	 */
+	synchronized void save()
 	{
 		store.saveGoals(goals);
 		store.savePlan(plan);
@@ -78,7 +81,7 @@ final class GoalEngine
 	/**
 	 * Saves when a goal or the plan changed (called regularly while playing).
 	 */
-	void saveIfDirty()
+	synchronized void saveIfDirty()
 	{
 		if (dirty)
 		{
@@ -89,7 +92,7 @@ final class GoalEngine
 	/**
 	 * Saves when anything changed, also only the XP of open goals (when logging out, switching account or stopping).
 	 */
-	void flush()
+	synchronized void flush()
 	{
 		if (dirty || xpDirty)
 		{

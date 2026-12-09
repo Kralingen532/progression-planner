@@ -233,6 +233,14 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 
 ## Updates
 
+### 1.1.1
+
+Fixed:
+
+- A started quest that must be finished first no longer counts as done; its levels stay in the plan.
+- WOM tab: switching accounts while data is loading now loads the new account's data.
+- Saving when RuneLite closes is safer.
+
 ### 1.1.0
 
 New:
