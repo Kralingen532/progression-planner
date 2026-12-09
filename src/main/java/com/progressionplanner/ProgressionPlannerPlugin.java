@@ -148,6 +148,8 @@ public class ProgressionPlannerPlugin extends Plugin
 	private WomController wom;
 	// The other parts of the Plan tab that are folded away
 	private final Set<String> collapsed = ConcurrentHashMap.newKeySet();
+	// The order of the parts of the Plan tab
+	private volatile List<String> partOrder = new ArrayList<>(GoalsView.PARTS);
 	// Plan progress in levels instead of XP (the Levels / XP switch)
 	private volatile boolean progressInLevels;
 	// The plan as last copied for the panel (see GoalEngine.fill), for saving it from the panel's thread
@@ -204,6 +206,7 @@ public class ProgressionPlannerPlugin extends Plugin
 
 		store.migrate();
 		collapsed.addAll(store.loadCollapsed());
+		partOrder = store.loadPartOrder();
 		progressInLevels = store.loadProgressInLevels();
 		goals.load();
 		rates.load(store.loadRates());
@@ -560,6 +563,10 @@ public class ProgressionPlannerPlugin extends Plugin
 		{
 			wom.enabledChanged();
 		}
+		if (ProgressionPlannerConfig.CHECKPOINT_FOCUS_KEY.equals(event.getKey()))
+		{
+			onClientThread(this::refocus);
+		}
 		refreshPanel();
 	}
 
@@ -617,6 +624,16 @@ public class ProgressionPlannerPlugin extends Plugin
 	{
 		progressInLevels = levels;
 		store.saveProgressInLevels(levels);
+		refreshPanel();
+	}
+
+	/**
+	 * A new order for the parts of the Plan tab (dragged by their title); null for the default order.
+	 */
+	void setPartOrder(List<String> order)
+	{
+		partOrder = DataStore.partOrder(order == null ? null : String.join(",", order));
+		store.savePartOrder(partOrder);
 		refreshPanel();
 	}
 
@@ -784,7 +801,37 @@ public class ProgressionPlannerPlugin extends Plugin
 		}
 		planProgress = progress;
 		long now = System.currentTimeMillis();
-		onClientThread(() -> goals.markFinished(progress.finished, watched, now));
+		onClientThread(() ->
+		{
+			goals.markFinished(progress.finished, watched, now);
+			refocus();
+		});
+	}
+
+	/**
+	 * Puts the upcoming goals of a quest or diary plan in a new order when the checkpoint focus setting differs from
+	 * the one they were put in order with (a new plan, or the setting changed). Needs to know which quests are done,
+	 * to put the quests to do first in front; turning focus off does not.
+	 */
+	private void refocus()
+	{
+		Plan plan = goals.plan();
+		if (plan == null || plan.complete() || plan.sources == null || plan.sources.isEmpty())
+		{
+			return;
+		}
+		ProgressionPlannerConfig.CheckpointFocus wanted = config.checkpointFocus();
+		String had = plan.focus == null ? ProgressionPlannerConfig.CheckpointFocus.OFF.name() : plan.focus;
+		// Needs your levels and quests: while logged out it waits for the next login
+		if (wanted.name().equals(had) || client.getGameState() != GameState.LOGGED_IN
+			|| wanted != ProgressionPlannerConfig.CheckpointFocus.OFF && planProgress == null)
+		{
+			return;
+		}
+		List<Plan.Focus> focus = wanted == ProgressionPlannerConfig.CheckpointFocus.OFF ? List.of()
+			: Checkpoints.focus(checkpoints(plan), player());
+		goals.refocus(focus, wanted.chance(), wanted.name(), maxStep(), config.strategy(), new Random());
+		refreshPanel();
 	}
 
 	// ------------------------------------------------------------------ saved plans
@@ -1032,6 +1079,7 @@ public class ProgressionPlannerPlugin extends Plugin
 		data.showCompleted = config.showCompleted();
 		wom.fill(data);
 		data.collapsed.addAll(collapsed);
+		data.partOrder = new ArrayList<>(partOrder);
 		return data;
 	}
 

@@ -41,6 +41,9 @@ final class QuestChooser
 	 * Shows the quests (or, with diaries set, the achievement diaries), with chosen selected. Returns the one chosen,
 	 * or null when cancelled or nothing was chosen.
 	 */
+	// Width of the explanation and the list, so the window stays narrow
+	private static final int TEXT_WIDTH = 300;
+
 	static Requirements.Item show(Component parent, Requirements.Progress progress, String chosen, boolean diaries,
 		Predicate<Requirements.Item> needsLevels)
 	{
@@ -135,26 +138,53 @@ final class QuestChooser
 		show.addActionListener(e -> filter.run());
 
 		JPanel top = new JPanel(new BorderLayout(6, 4));
-		top.add(new JLabel("<html>Choose the " + (diaries ? "diary" : "quest") + " you want to do. Only the ones you "
-			+ "have not done and still need levels for are listed. Its levels, also for quests you must do first, are "
-			+ "filled in.</html>"),
-			BorderLayout.NORTH);
+		// A short explanation, wrapped, so the window stays small
+		top.add(new JLabel("<html><body style='width: " + TEXT_WIDTH + "px'>Pick a " + (diaries ? "diary" : "quest")
+			+ " (double-click to choose it). Its levels" + (diaries ? "" : ", and those of the quests before it,")
+			+ " are filled in.</body></html>"), BorderLayout.NORTH);
 		top.add(new JLabel("Search:"), BorderLayout.WEST);
 		top.add(search, BorderLayout.CENTER);
 		top.add(show, BorderLayout.EAST);
 
 		JScrollPane scroll = new JScrollPane(list);
 		scroll.setBorder(BorderFactory.createEmptyBorder());
-		scroll.setPreferredSize(new Dimension(380, 420));
+		scroll.setPreferredSize(new Dimension(TEXT_WIDTH + 20, 320));
 		scroll.getVerticalScrollBar().setUnitIncrement(16);
 
 		JPanel content = new JPanel(new BorderLayout(0, 8));
 		content.add(top, BorderLayout.NORTH);
 		content.add(scroll, BorderLayout.CENTER);
 
-		int answer = JOptionPane.showConfirmDialog(parent, content, title, JOptionPane.OK_CANCEL_OPTION,
-			JOptionPane.PLAIN_MESSAGE);
-		if (answer != JOptionPane.OK_OPTION)
+		JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
+		// Double-click a quest to choose it at once
+		for (JRadioButton box : boxes.values())
+		{
+			box.addMouseListener(new java.awt.event.MouseAdapter()
+			{
+				@Override
+				public void mouseClicked(java.awt.event.MouseEvent e)
+				{
+					if (e.getClickCount() == 2 && e.getButton() == java.awt.event.MouseEvent.BUTTON1)
+					{
+						box.setSelected(true);
+						pane.setValue(JOptionPane.OK_OPTION);
+					}
+				}
+			});
+		}
+		javax.swing.JDialog dialog = pane.createDialog(parent, title);
+		dialog.addWindowListener(new java.awt.event.WindowAdapter()
+		{
+			@Override
+			public void windowOpened(java.awt.event.WindowEvent e)
+			{
+				search.requestFocusInWindow();
+			}
+		});
+		dialog.setVisible(true);
+		dialog.dispose();
+		Object answer = pane.getValue();
+		if (!(answer instanceof Integer) || (Integer) answer != JOptionPane.OK_OPTION)
 		{
 			return null;
 		}

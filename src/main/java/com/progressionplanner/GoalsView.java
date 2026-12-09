@@ -16,6 +16,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,6 +48,10 @@ final class GoalsView
 	static final String PROGRESS = "progress";
 	static final String SKILLS = "skills";
 	static final String UPCOMING = "upcoming";
+	// The parts of the Plan tab that can be dragged to another place, in their default order
+	static final String PLAN = "plan";
+	static final String GOALS = "goals";
+	static final List<String> PARTS = List.of(PLAN, GOALS, PROGRESS, SKILLS, UPCOMING);
 
 	private final ProgressionPlannerPlugin plugin;
 	private final SkillIconManager icons;
@@ -72,17 +77,9 @@ final class GoalsView
 
 	JComponent build(PanelData data)
 	{
-		JPanel list = Ui.column();
-		// With the compact overview the plan's name is in the live part, in one card with the overview
-		if (data.plan != null && !compactShown(data))
-		{
-			list.add(planName(data));
-		}
 		liveSection = Ui.column();
-		list.add(liveSection);
 		buildLive(liveSection, data);
-
-		return list;
+		return liveSection;
 	}
 
 	boolean dragging()
@@ -97,7 +94,7 @@ final class GoalsView
 
 	/**
 	 * Builds only the part of the Plan tab that changes while you train again, with the latest numbers (called when
-	 * nothing but the numbers changed); the completed goals stay as they are. False when there is no such part yet.
+	 * nothing but the numbers changed). False when there is no such part yet.
 	 */
 	boolean refreshLive(PanelData data)
 	{
@@ -121,77 +118,294 @@ final class GoalsView
 	{
 		lastData = data;
 		boolean planOpen = data.plan != null && !data.planComplete;
-		// ---- The plan's name with the compact overview in the same card
-		if (compactShown(data))
+		Map<String, JPanel> parts = new LinkedHashMap<>();
+		Map<String, JComponent> titles = new LinkedHashMap<>();
+
+		// ---- The plan's name
+		if (data.plan != null)
 		{
-			list.add(Ui.header("Current plan"));
-			JPanel card = nameCard(data);
-			compactOverview(data, card);
-			list.add(card);
+			JPanel part = Ui.column();
+			JComponent title = Ui.header("Current plan");
+			part.add(title);
+			part.add(nameCard(data));
+			parts.put(PLAN, part);
+			titles.put(PLAN, title);
 		}
+
 		// ---- Current goals: one active and one AFK goal
 		List<Goal> active = data.activeGoals();
-		if (data.planComplete)
-		{
-			Ui.addSection(list, celebration());
-		}
-		else if (!active.isEmpty())
-		{
-			Ui.addSection(list, Ui.header(active.size() == 1 ? "Current goal" : "Current goals"));
-		}
-		else if (data.plan == null)
+		if (data.plan == null && active.isEmpty())
 		{
 			// Without a plan there are no goals: a quick start to make one
 			quickStart(list, data);
+			return;
+		}
+		JPanel goalsPart = Ui.column();
+		JComponent goalsTitle = null;
+		if (data.planComplete)
+		{
+			goalsTitle = celebration();
+			goalsPart.add(goalsTitle);
+		}
+		else if (!active.isEmpty())
+		{
+			goalsTitle = Ui.header(active.size() == 1 ? "Current goal" : "Current goals");
+			goalsPart.add(goalsTitle);
 		}
 		for (Goal goal : active)
 		{
 			JPanel card = GoalCard.create(goal, data, icons);
 			Ui.attachPopupDeep(card, () -> goalMenu(goal, data));
-			list.add(card);
+			goalsPart.add(card);
+		}
+		if (goalsPart.getComponentCount() > 0)
+		{
+			parts.put(GOALS, goalsPart);
+			titles.put(GOALS, goalsTitle);
 		}
 
 		// ---- Overview (extended) in place of Plan progress, then the skills of the plan; each can be turned off
-		if (planOpen && data.overview == ProgressionPlannerConfig.Overview.EXTENDED)
+		if (planOpen && (data.overview != ProgressionPlannerConfig.Overview.OFF || data.showPlanProgress))
 		{
-			Ui.addSection(list, foldHeader(PROGRESS, "Overview", data));
+			boolean overview = data.overview != ProgressionPlannerConfig.Overview.OFF;
+			JPanel part = Ui.column();
+			JComponent title = foldHeader(PROGRESS, overview ? "Overview" : "Plan progress", data);
+			part.add(title);
 			if (!data.collapsed.contains(PROGRESS))
 			{
-				list.add(extendedOverview(data));
+				part.add(overview ? overview(data, data.overview == ProgressionPlannerConfig.Overview.EXTENDED)
+					: planSummary(data));
 			}
-		}
-		else if (planOpen && data.showPlanProgress)
-		{
-			Ui.addSection(list, foldHeader(PROGRESS, "Plan progress", data));
-			if (!data.collapsed.contains(PROGRESS))
-			{
-				list.add(planSummary(data));
-			}
+			parts.put(PROGRESS, part);
+			titles.put(PROGRESS, title);
 		}
 		if (planOpen && data.showSkillOverview && !data.plan.targets().isEmpty())
 		{
-			Ui.addSection(list, foldHeader(SKILLS, "Skills in your plan", data));
+			JPanel part = Ui.column();
+			JComponent title = foldHeader(SKILLS, "Skills in your plan", data);
+			part.add(title);
 			if (!data.collapsed.contains(SKILLS))
 			{
-				list.add(skillOverview(data));
+				part.add(skillOverview(data));
 			}
+			parts.put(SKILLS, part);
+			titles.put(SKILLS, title);
 		}
 
 		// ---- Upcoming: the next goals, which start when the current one of their method is reached
 		if (planOpen && data.showUpcoming && !data.upcoming.isEmpty())
 		{
-			Ui.addSection(list, foldHeader(UPCOMING, "Upcoming goals", data));
-			if (data.collapsed.contains(UPCOMING))
+			JPanel part = Ui.column();
+			JComponent title = foldHeader(UPCOMING, "Upcoming goals", data);
+			part.add(title);
+			if (!data.collapsed.contains(UPCOMING))
+			{
+				boolean first = true;
+				for (String method : Plan.METHODS)
+				{
+					if (addUpcoming(part, data, method, first))
+					{
+						first = false;
+					}
+				}
+			}
+			parts.put(UPCOMING, part);
+			titles.put(UPCOMING, title);
+		}
+
+		// ---- In the order you dragged them in
+		List<String> shown = new ArrayList<>();
+		for (String id : data.partOrder)
+		{
+			JPanel part = parts.get(id);
+			if (part == null)
+			{
+				continue;
+			}
+			if (!shown.isEmpty())
+			{
+				JPanel space = new JPanel();
+				space.setOpaque(false);
+				space.setPreferredSize(new Dimension(0, PART_GAP));
+				list.add(space);
+			}
+			part.setBorder(PART_BORDER);
+			list.add(part);
+			shown.add(id);
+		}
+		if (shown.size() > 1)
+		{
+			MovePart move = new MovePart(list, shown, parts, data.partOrder);
+			for (String id : shown)
+			{
+				JComponent title = titles.get(id);
+				if (title != null)
+				{
+					move.attach(id, title);
+				}
+			}
+		}
+	}
+
+	// The space between two parts: the gap plus the room for the orange line above and below each part
+	private static final int PART_GAP = 2;
+	private static final Border PART_BORDER = BorderFactory.createEmptyBorder(2, 0, 2, 0);
+	private static final Border PART_ABOVE = BorderFactory.createMatteBorder(2, 0, 0, 0, Ui.ORANGE);
+	private static final Border PART_BELOW = BorderFactory.createMatteBorder(0, 0, 2, 0, Ui.ORANGE);
+	// Set while a part was dragged, so letting go does not also fold it
+	private boolean partMoved;
+
+	/**
+	 * Click, hold and drag the title of a part (Current plan, Current goals, Overview, Skills in your plan, Upcoming
+	 * goals) to move the whole part up or down. While dragging, an orange line shows where it will go. Right-click a
+	 * title to put the parts back in their first order.
+	 */
+	private final class MovePart extends MouseAdapter
+	{
+		private final JPanel list;
+		private final List<String> shown;
+		private final Map<String, JPanel> parts;
+		private final List<String> order;
+		private String source;
+		private int startY;
+		private int target = -1;
+
+		MovePart(JPanel list, List<String> shown, Map<String, JPanel> parts, List<String> order)
+		{
+			this.list = list;
+			this.shown = shown;
+			this.parts = parts;
+			this.order = order;
+		}
+
+		void attach(String id, JComponent component)
+		{
+			component.putClientProperty(MovePart.class, id);
+			listen(component, id);
+			Ui.attachPopupDeep(component, () ->
+			{
+				JPopupMenu menu = new JPopupMenu();
+				JMenuItem reset = item("Reset panel order", "Put the parts of the Plan tab back in their first order", () -> plugin.setPartOrder(null));
+				reset.setEnabled(!GoalsView.PARTS.equals(order));
+				menu.add(reset);
+				return menu;
+			});
+		}
+
+		private void listen(JComponent component, String id)
+		{
+			component.putClientProperty(MovePart.class, id);
+			component.addMouseListener(this);
+			component.addMouseMotionListener(this);
+			for (Component child : component.getComponents())
+			{
+				if (child instanceof JComponent)
+				{
+					listen((JComponent) child, id);
+				}
+			}
+		}
+
+		@Override
+		public void mousePressed(MouseEvent e)
+		{
+			partMoved = false;
+			source = null;
+			if (SwingUtilities.isLeftMouseButton(e))
+			{
+				source = (String) ((JComponent) e.getComponent()).getClientProperty(MovePart.class);
+				startY = e.getYOnScreen();
+			}
+		}
+
+		@Override
+		public void mouseDragged(MouseEvent e)
+		{
+			if (source == null)
 			{
 				return;
 			}
-			boolean first = true;
-			for (String method : Plan.METHODS)
+			if (!partMoved)
 			{
-				if (addUpcoming(list, data, method, first))
+				if (Math.abs(e.getYOnScreen() - startY) < 6)
 				{
-					first = false;
+					return;
 				}
+				partMoved = true;
+				dragging = true;
+				list.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+			}
+			int y = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), list).y;
+			int place = shown.size();
+			for (int i = 0; i < shown.size(); i++)
+			{
+				JPanel part = parts.get(shown.get(i));
+				if (y < part.getY() + part.getHeight() / 2)
+				{
+					place = i;
+					break;
+				}
+			}
+			if (place == target)
+			{
+				return;
+			}
+			target = place;
+			clearLine();
+			int from = shown.indexOf(source);
+			if (target == from || target == from + 1)
+			{
+				return;
+			}
+			if (target < shown.size())
+			{
+				parts.get(shown.get(target)).setBorder(PART_ABOVE);
+			}
+			else
+			{
+				parts.get(shown.get(shown.size() - 1)).setBorder(PART_BELOW);
+			}
+		}
+
+		@Override
+		public void mouseReleased(MouseEvent e)
+		{
+			if (source == null || !partMoved)
+			{
+				source = null;
+				return;
+			}
+			String moved = source;
+			int place = target;
+			source = null;
+			target = -1;
+			dragging = false;
+			clearLine();
+			list.setCursor(Cursor.getDefaultCursor());
+			int from = shown.indexOf(moved);
+			if (place >= 0 && place != from && place != from + 1)
+			{
+				// Before the part it was dropped on, or after the last part shown; parts not shown keep their place
+				List<String> next = new ArrayList<>(order);
+				next.remove(moved);
+				if (place < shown.size())
+				{
+					next.add(next.indexOf(shown.get(place)), moved);
+				}
+				else
+				{
+					next.add(next.indexOf(shown.get(shown.size() - 1)) + 1, moved);
+				}
+				plugin.setPartOrder(next);
+			}
+			afterDrag.run();
+		}
+
+		private void clearLine()
+		{
+			for (JPanel part : parts.values())
+			{
+				part.setBorder(PART_BORDER);
 			}
 		}
 	}
@@ -232,28 +446,6 @@ final class GoalsView
 	}
 
 	/**
-	 * The plan's name at the top of the Plan tab, under a "Current plan" header. Right-click to rename it.
-	 */
-	private static boolean compactShown(PanelData data)
-	{
-		return data.plan != null && !data.planComplete && data.overview == ProgressionPlannerConfig.Overview.COMPACT;
-	}
-
-	private JPanel planName(PanelData data)
-	{
-		JPanel card = nameCard(data);
-		JPanel section = Ui.column();
-		section.add(Ui.header("Current plan"));
-		section.add(card);
-		// The same space as between the other parts of the tab
-		JPanel space = new JPanel();
-		space.setOpaque(false);
-		space.setPreferredSize(new Dimension(0, 6));
-		section.add(space);
-		return section;
-	}
-
-	/**
 	 * The plan's name in orange; right-click to rename it.
 	 */
 	private JPanel nameCard(PanelData data)
@@ -264,7 +456,7 @@ final class GoalsView
 		Ui.attachPopupDeep(card, () ->
 		{
 			JPopupMenu menu = new JPopupMenu();
-			menu.add(item("Rename plan", null, () ->
+			menu.add(item("Rename plan", "Give your plan another name", () ->
 			{
 				String name = Ui.askName(card, "Rename plan", data.plan.name);
 				if (name != null)
@@ -288,18 +480,32 @@ final class GoalsView
 				+ "time."));
 		list.add(intro);
 		Object[][] starts = {
-			{"Base level for every skill...", PlanDialog.Start.BASE,
+			{"Base level for every skill", PlanDialog.Start.BASE,
 				"Every skill to at least a level you choose (in Templates)"},
-			{"Templates...", PlanDialog.Start.TEMPLATES,
+			{"Templates", PlanDialog.Start.TEMPLATES,
 				"Quest unlocks such as Barrows gloves, the quest cape, or every diary of a tier"},
-			{"Levels for a quest...", PlanDialog.Start.QUESTS, "The levels a quest needs, with every quest before it"},
-			{"Levels for a diary...", PlanDialog.Start.DIARIES, "The levels an achievement diary needs"},
-			{"My own plan...", PlanDialog.Start.NONE, "Choose skills and levels yourself"}};
+			{"Levels for a quest", PlanDialog.Start.QUESTS, "The levels a quest needs, with every quest before it"},
+			{"Levels for a diary", PlanDialog.Start.DIARIES, "The levels an achievement diary needs"},
+			{"My own plan", PlanDialog.Start.NONE, "Choose skills and levels yourself"}};
 		for (Object[] start : starts)
 		{
 			javax.swing.JButton button = Ui.button((String) start[0], null);
 			button.setHorizontalAlignment(SwingConstants.LEFT);
 			button.setToolTipText((String) start[2]);
+			// An icon before each: drawn ones for base levels, templates and your own plan, the game's for quests and
+			// diaries
+			if (start[1] == PlanDialog.Start.BASE)
+			{
+				button.setIcon(OverviewIcons.LEVELS);
+			}
+			else if (start[1] == PlanDialog.Start.TEMPLATES)
+			{
+				button.setIcon(OverviewIcons.SCROLL);
+			}
+			else if (start[1] == PlanDialog.Start.NONE)
+			{
+				button.setIcon(OverviewIcons.QUILL);
+			}
 			if (start[1] == PlanDialog.Start.QUESTS && plugin.questIcon() != null)
 			{
 				button.setIcon(new javax.swing.ImageIcon(plugin.questIcon()));
@@ -370,8 +576,6 @@ final class GoalsView
 			text.setOpaque(false);
 			JLabel name = Ui.label(Plan.name(skill) + "  " + from + " " + Ui.ARROW + " " + entry.getValue(),
 				Font.PLAIN, -1f, Color.WHITE, SwingConstants.LEFT);
-			name.setToolTipText(Plan.name(skill) + ": from level " + from + " (where the plan started) to level "
-				+ entry.getValue() + ", measured in XP");
 			text.add(name, BorderLayout.CENTER);
 			text.add(Ui.label(done >= 1 ? "Done" : (int) Math.floor(done * 100) + "%", Font.PLAIN, -1.5f,
 				done >= 1 ? Ui.GREEN : Ui.DIM, SwingConstants.RIGHT), BorderLayout.EAST);
@@ -509,8 +713,6 @@ final class GoalsView
 	{
 		Estimate estimate = Estimate.of(data);
 		JPanel card = Ui.card();
-		// The compact overview already shows how far the plan is
-		if (data.overview != ProgressionPlannerConfig.Overview.COMPACT)
 		{
 			card.add(spread(Ui.label(estimate.percent + "% done", Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT),
 				Ui.label(estimate.amountText(), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.RIGHT)));
@@ -604,44 +806,6 @@ final class GoalsView
 	}
 
 	/**
-	 * Compact plan overview, right under the plan's name: how far it is, goals reached, the next quest or diary
-	 * and the last thing reached.
-	 */
-	private void compactOverview(PanelData data, JPanel card)
-	{
-		Estimate estimate = Estimate.of(data);
-		int[] goals = goalCount(data);
-		card.add(spread(Ui.label(estimate.percent + "% done", Font.PLAIN, -1f, Color.WHITE, SwingConstants.LEFT),
-			Ui.label(goals[0] + " / " + goals[1] + " goals", Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.RIGHT)));
-		card.add(new SkillBar(estimate.percent / 100.0, Ui.ORANGE, 6));
-		if (!data.checkpoints.isEmpty())
-		{
-			List<Checkpoints.Checkpoint> next = Checkpoints.next(data.checkpoints, 1);
-			if (data.checkpoints.size() > Checkpoints.SHOWN)
-			{
-				card.add(Ui.label(readyText(data), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
-			}
-			if (next.isEmpty())
-			{
-				card.add(Ui.label("Every quest and diary done", Font.PLAIN, -1.5f, Ui.GREEN, SwingConstants.LEFT));
-			}
-			else
-			{
-				Checkpoints.Checkpoint checkpoint = next.get(0);
-				JLabel line = smallNote("Next: <font color='#" + hex(Color.WHITE) + "'>" + Ui.escape(checkpoint.name())
-					+ "</font> (" + checkpoint.statusText() + ")");
-				line.setToolTipText(checkpointTooltip(checkpoint));
-				card.add(line);
-			}
-		}
-		List<Reached> last = recentlyReached(data, 1);
-		if (!last.isEmpty())
-		{
-			card.add(smallNote("Last reached: " + Ui.escape(last.get(0).text) + Ui.DOT + day(last.get(0).at)));
-		}
-	}
-
-	/**
 	 * Small grey wrapping text, as wide as a card.
 	 */
 	private static JLabel smallNote(String html)
@@ -681,7 +845,7 @@ final class GoalsView
 	 * Extended plan overview (in place of Plan progress): how far the plan is, levels gained, goals reached, skills
 	 * done, when it started and the time left; the next checkpoints; and what was reached lately.
 	 */
-	private JPanel extendedOverview(PanelData data)
+	private JPanel overview(PanelData data, boolean extended)
 	{
 		Estimate estimate = Estimate.of(data);
 		int[] goals = goalCount(data);
@@ -707,29 +871,46 @@ final class GoalsView
 		card.add(Ui.label(estimate.amountText(), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT));
 		card.add(modeSwitch(data));
 
-		// The facts in a framed box with an icon each: what is done above the line, time below it
+		// What is done in three small tiles side by side, then the time in a framed box under them
+		// Compact: the tiles and the time remaining; Extended adds the start date and how many skills the time counts
+		JPanel tiles = new JPanel(new GridLayout(1, 3, 4, 0));
+		tiles.setOpaque(false);
+		tiles.add(tile(OverviewIcons.LEVELS, "Levels", "+" + gained));
+		tiles.add(tile(OverviewIcons.GOALS, "Goals", goals[0] + " / " + goals[1]));
+		tiles.add(tile(OverviewIcons.SKILLS, "Skills", done + " / " + targets.size()));
+		card.add(tiles);
+
 		JPanel facts = box();
-		facts.add(fact(OverviewIcons.LEVELS, "Levels gained", "+" + gained));
-		facts.add(fact(OverviewIcons.GOALS, "Goals reached", goals[0] + " / " + goals[1]));
-		facts.add(fact(OverviewIcons.SKILLS, "Skills done", done + " / " + targets.size()));
-		facts.add(divider());
-		if (data.plan.createdAt > 0)
+		if (extended && data.plan.createdAt > 0)
 		{
 			facts.add(fact(OverviewIcons.STARTED, "Started", day(data.plan.createdAt)));
 		}
 		if (data.showPlanProgress)
 		{
-			facts.add(fact(OverviewIcons.TIME, "Time remaining",
-				estimate.hours > 0 ? duration(estimate.hours) : "not known yet"));
-			if (!estimate.unknown.isEmpty() && estimate.hours > 0)
+			JPanel time = fact(OverviewIcons.TIME, "Time remaining",
+				estimate.hours > 0 ? duration(estimate.hours) : "not known yet");
+			if (!extended && estimate.unknownText() != null)
+			{
+				// Compact: which skills the time leaves out, on hover
+				time.setToolTipText(estimate.unknownText());
+				for (Component child : time.getComponents())
+				{
+					((JComponent) child).setToolTipText(estimate.unknownText());
+				}
+			}
+			facts.add(time);
+			if (extended && !estimate.unknown.isEmpty() && estimate.hours > 0)
 			{
 				facts.add(fact(OverviewIcons.MEASURED, "Measured", estimate.measured + " of "
 					+ (estimate.measured + estimate.unknown.size()) + " skills"));
 			}
 		}
-		card.add(facts);
+		if (facts.getComponentCount() > 0)
+		{
+			card.add(facts);
+		}
 		// Skills without an XP/hr yet, in a box of their own
-		if (data.showPlanProgress && estimate.unknownText() != null)
+		if (extended && data.showPlanProgress && estimate.unknownText() != null)
 		{
 			JPanel info = box();
 			JPanel line = new JPanel(new BorderLayout(6, 0));
@@ -746,12 +927,13 @@ final class GoalsView
 		column.add(card);
 		if (!data.checkpoints.isEmpty())
 		{
-			JPanel checkpoints = listCard("Next checkpoints", CHECKS);
-			if (data.checkpoints.size() > Checkpoints.SHOWN)
+			JPanel checkpoints = listCard(extended ? "Next checkpoints" : "Next checkpoint", CHECKS);
+			if (data.checkpoints.size() > (extended ? Checkpoints.SHOWN : 1))
 			{
 				checkpoints.add(listRow(Ui.label(readyText(data), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT)));
 			}
-			List<Checkpoints.Checkpoint> next = Checkpoints.next(data.checkpoints, Checkpoints.SHOWN);
+			// Compact: only the next one
+			List<Checkpoints.Checkpoint> next = Checkpoints.next(data.checkpoints, extended ? Checkpoints.SHOWN : 1);
 			if (next.isEmpty())
 			{
 				checkpoints.add(listRow(Ui.label("Every quest and diary done", Font.PLAIN, -1.5f, Ui.GREEN,
@@ -764,10 +946,10 @@ final class GoalsView
 			Ui.addSection(column, checkpoints);
 		}
 
-		List<Reached> recent = recentlyReached(data, 3);
+		List<Reached> recent = recentlyReached(data, extended ? 3 : 1);
 		if (!recent.isEmpty())
 		{
-			JPanel reachedCard = listCard("Recently reached", null);
+			JPanel reachedCard = listCard(extended ? "Recently reached" : "Last reached", null);
 			for (Reached reached : recent)
 			{
 				JPanel line = new JPanel(new BorderLayout(6, 0));
@@ -957,9 +1139,24 @@ final class GoalsView
 		// Room for the longest caption ("Time remaining"), so the values line up
 		name.setPreferredSize(new Dimension(FACT_CAPTION, name.getPreferredSize().height));
 		text.add(name, BorderLayout.WEST);
-		text.add(Ui.label(value, Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.LEFT), BorderLayout.CENTER);
+		text.add(Ui.label(value, Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.RIGHT), BorderLayout.CENTER);
 		row.add(text, BorderLayout.CENTER);
 		return row;
+	}
+
+	/**
+	 * A small framed tile: an icon, a caption under it and the value under that, all centred.
+	 */
+	private static JPanel tile(OverviewIcons icon, String caption, String value)
+	{
+		JPanel tile = box();
+		tile.setBorder(BorderFactory.createEmptyBorder(5, 2, 5, 2));
+		JLabel picture = new JLabel(icon);
+		picture.setHorizontalAlignment(SwingConstants.CENTER);
+		tile.add(picture);
+		tile.add(Ui.label(caption, Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.CENTER));
+		tile.add(Ui.label(value, Font.BOLD, -1f, Color.WHITE, SwingConstants.CENTER));
+		return tile;
 	}
 
 	private static JPanel spread(JComponent left, JComponent right)
@@ -969,19 +1166,6 @@ final class GoalsView
 		row.add(left, BorderLayout.CENTER);
 		row.add(right, BorderLayout.EAST);
 		return row;
-	}
-
-	private static JComponent divider()
-	{
-		JPanel line = new JPanel();
-		line.setBackground(Ui.BORDER);
-		line.setPreferredSize(new Dimension(10, 1));
-		return line;
-	}
-
-	private static String hex(Color color)
-	{
-		return String.format("%06x", color.getRGB() & 0xFFFFFF);
 	}
 
 	/**
@@ -1082,8 +1266,6 @@ final class GoalsView
 		JPanel row = new JPanel(new BorderLayout(6, 0));
 		row.setBackground(Ui.CARD);
 		row.setBorder(ROW_BORDER);
-		row.setToolTipText("Drag up or down to change the order; right-click to switch it to "
-			+ methodName(Plan.AFK.equals(step.method) ? Plan.ACTIVE : Plan.AFK));
 
 		JLabel icon = Ui.iconLabel();
 		Ui.setSkillIcon(icon, icons, skill);
@@ -1307,8 +1489,14 @@ final class GoalsView
 	private JPanel foldHeader(String part, String title, PanelData data)
 	{
 		boolean collapsed = data.collapsed.contains(part);
-		JPanel header = foldingHeader(title, collapsed, () -> plugin.setCollapsed(part, !collapsed));
-		header.setToolTipText("Click to hide or show");
+		JPanel header = foldingHeader(title, collapsed, () ->
+		{
+			if (!partMoved)
+			{
+				plugin.setCollapsed(part, !collapsed);
+			}
+		});
+		header.setToolTipText("Click to hide or show, drag to move");
 		return header;
 	}
 

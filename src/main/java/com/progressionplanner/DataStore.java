@@ -59,6 +59,8 @@ class DataStore
 	private static final String BROKEN_SUFFIX = ".broken";
 	// The other parts of the Plan tab that are folded away ("progress", "skills", "upcoming"), comma separated
 	private static final String COLLAPSED_KEY = "collapsedSections";
+	// The order of the parts of the Plan tab, comma separated (see GoalsView.PARTS)
+	private static final String PART_ORDER_KEY = "panelOrder";
 	// Whether plan progress is shown in levels instead of XP (the Levels / XP switch in the Plan tab)
 	private static final String PROGRESS_LEVELS_KEY = "progressInLevels";
 
@@ -162,7 +164,7 @@ class DataStore
 		return key != null && (DATA_VERSION_KEY.equals(key) || GOALS_KEY.equals(key) || PLAN_KEY.equals(key)
 			|| HISTORY_KEY.equals(key)
 			|| SAVED_PLANS_KEY.equals(key) || RATES_KEY.equals(key) || SESSIONS_KEY.equals(key)
-			|| COLLAPSED_KEY.equals(key) || PROGRESS_LEVELS_KEY.equals(key)
+			|| COLLAPSED_KEY.equals(key) || PROGRESS_LEVELS_KEY.equals(key) || PART_ORDER_KEY.equals(key)
 			|| key.endsWith(BROKEN_SUFFIX));
 	}
 
@@ -191,6 +193,52 @@ class DataStore
 	void saveCollapsed(Set<String> collapsed)
 	{
 		configManager.setConfiguration(group, COLLAPSED_KEY, String.join(",", new TreeSet<>(collapsed)));
+	}
+
+	/**
+	 * The order of the parts of the Plan tab: the saved order, with parts it does not know left out and parts it
+	 * lacks added where they are by default.
+	 */
+	List<String> loadPartOrder()
+	{
+		return partOrder(configManager.getConfiguration(group, PART_ORDER_KEY));
+	}
+
+	static List<String> partOrder(String saved)
+	{
+		List<String> order = new ArrayList<>();
+		if (saved != null)
+		{
+			for (String part : saved.split(","))
+			{
+				String id = part.trim();
+				if (GoalsView.PARTS.contains(id) && !order.contains(id))
+				{
+					order.add(id);
+				}
+			}
+		}
+		for (int i = 0; i < GoalsView.PARTS.size(); i++)
+		{
+			String id = GoalsView.PARTS.get(i);
+			if (!order.contains(id))
+			{
+				order.add(Math.min(i, order.size()), id);
+			}
+		}
+		return order;
+	}
+
+	void savePartOrder(List<String> order)
+	{
+		if (order == null || order.equals(GoalsView.PARTS))
+		{
+			configManager.unsetConfiguration(group, PART_ORDER_KEY);
+		}
+		else
+		{
+			configManager.setConfiguration(group, PART_ORDER_KEY, String.join(",", order));
+		}
 	}
 
 	boolean loadProgressInLevels()

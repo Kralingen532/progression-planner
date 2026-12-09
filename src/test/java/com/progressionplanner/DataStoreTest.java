@@ -166,4 +166,15 @@ public class DataStoreTest
 		assertEquals(DataStore.MAX_NAME_LENGTH, DataStore.cleanName("x".repeat(500)).length());
 		assertEquals("", DataStore.cleanName(null));
 	}
+
+	@Test
+	public void partOrderKeepsKnownPartsAndAddsMissingOnes()
+	{
+		assertEquals(GoalsView.PARTS, DataStore.partOrder(null));
+		assertEquals(java.util.List.of("upcoming", "plan", "goals", "progress", "skills"),
+			DataStore.partOrder("upcoming,plan,goals,progress,skills"));
+		// Unknown and double parts left out, missing ones put back where they are by default
+		assertEquals(java.util.List.of("plan", "skills", "goals", "progress", "upcoming"),
+			DataStore.partOrder("skills,nonsense,skills,goals,progress"));
+	}
 }

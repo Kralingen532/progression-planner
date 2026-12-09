@@ -34,6 +34,9 @@ final class Plan
 		int from;
 		int to;
 		String method;
+		// The quest or diary (its key) this goal trains toward with checkpoint focus: it ends at the level that
+		// checkpoint needs. Null for an ordinary goal
+		String checkpoint;
 		// Place in the queue when the panel got it (the panel itself finds a step by its skill, levels and method);
 		// not saved
 		transient int position;
@@ -52,7 +55,9 @@ final class Plan
 
 		Step copy()
 		{
-			return new Step(skill, from, to, method);
+			Step copy = new Step(skill, from, to, method);
+			copy.checkpoint = checkpoint;
+			return copy;
 		}
 
 		Skill skill()
@@ -77,6 +82,24 @@ final class Plan
 	List<String> sources = new ArrayList<>();
 	// When a quest or diary of the plan was seen done, per key (for "Recently reached")
 	Map<String, Long> finishedAt = new LinkedHashMap<>();
+	// The checkpoint focus the queue was put in order with (a CheckpointFocus name); null: none
+	String focus;
+
+	/**
+	 * A checkpoint the queue can lean toward: its key and the level it needs per skill. In the order to train for
+	 * them, the quests to do first before the quests that need them.
+	 */
+	static final class Focus
+	{
+		final String key;
+		final Map<Skill, Integer> levels;
+
+		Focus(String key, Map<Skill, Integer> levels)
+		{
+			this.key = key;
+			this.levels = levels;
+		}
+	}
 
 	/**
 	 * A plan for the chosen skills: level wanted and training method per skill. Skills already at (or above) the
@@ -108,32 +131,78 @@ final class Plan
 		{
 			return null;
 		}
+		Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
+		for (Map.Entry<Skill, Integer> entry : skillXp.entrySet())
+		{
+			levels.put(entry.getKey(), Experience.getLevelForXp(Math.max(0, entry.getValue())));
+		}
 		for (String method : METHODS)
 		{
-			plan.queue.addAll(steps(plan, method, Math.max(0, maxStep), strategy, random));
+			plan.queue.addAll(steps(plan, method, plan.start, levels, Math.max(0, maxStep), strategy, random,
+				List.of(), 0));
 		}
 		plan.createdAt = now;
 		return plan;
 	}
 
 	/**
-	 * Cuts the levels of one method's skills into steps of 1 up to maxStep levels (maxStep 0: the smart size, see
-	 * smartSize). Which skill comes next follows
-	 * the skill order: random, mostly low skills, or the lowest skill first. Never the same skill twice in
-	 * a row while another skill is left.
+	 * Puts the steps still to come in a new order, leaning toward the checkpoints: with this chance the next goal is a
+	 * skill the first checkpoint not yet reached still needs (ending at the level it needs), otherwise another skill of
+	 * the plan. Each method starts where its steps start now; "levels" are the levels when the open goals are
+	 * reached. With no focus (or chance 0) the order is the plain skill order again.
 	 */
-	private static List<Step> steps(Plan plan, String method, int maxStep, ProgressionPlannerConfig.Strategy strategy,
-		Random random)
+	void refocus(List<Focus> focusOrder, double chance, String mode, Map<Skill, Integer> levels, int maxStep,
+		ProgressionPlannerConfig.Strategy strategy, Random random)
+	{
+		List<Step> rebuilt = new ArrayList<>();
+		for (String method : METHODS)
+		{
+			Map<String, Integer> from = new LinkedHashMap<>();
+			for (Step step : queue)
+			{
+				if (method.equals(step.method) && plan(step))
+				{
+					int have = levels.getOrDefault(step.skill(), 1);
+					int start = Math.max(have, step.from);
+					from.merge(step.skill, start, Math::min);
+				}
+			}
+			rebuilt.addAll(steps(this, method, from, levels, Math.max(0, maxStep), strategy, random, focusOrder, chance));
+		}
+		queue = rebuilt;
+		focus = mode;
+	}
+
+	private boolean plan(Step step)
+	{
+		return step.skill() != null && target.containsKey(step.skill);
+	}
+
+	/**
+	 * Cuts the levels of one method's skills, from these levels to the plan's level, into steps of 1 up to maxStep
+	 * levels (maxStep 0: the smart size, see smartSize). Which skill comes next follows the skill order: random,
+	 * mostly low skills, or the lowest skill first. Never the same skill twice in a row while another skill is left.
+	 * With checkpoint focus, the skills the first checkpoint not yet reached still needs come up more often (see
+	 * refocus).
+	 */
+	private static List<Step> steps(Plan plan, String method, Map<String, Integer> from, Map<Skill, Integer> allLevels,
+		int maxStep, ProgressionPlannerConfig.Strategy strategy, Random random, List<Focus> focusOrder, double chance)
 	{
 		Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
 		for (Map.Entry<String, String> entry : plan.method.entrySet())
 		{
 			Skill skill = skill(entry.getKey());
-			if (skill != null && method.equals(entry.getValue()))
+			Integer start = from.get(entry.getKey());
+			if (skill != null && start != null && method.equals(entry.getValue()))
 			{
-				levels.put(skill, plan.start.get(entry.getKey()));
+				levels.put(skill, start);
 			}
 		}
+		// Every skill's level as the steps go, for the checkpoints (skills of the other method stay where they are)
+		Map<Skill, Integer> simulated = new EnumMap<>(Skill.class);
+		simulated.putAll(allLevels);
+		simulated.putAll(levels);
+		boolean focusing = chance > 0 && focusOrder != null && !focusOrder.isEmpty();
 
 		List<Step> steps = new ArrayList<>();
 		Skill last = null;
@@ -151,27 +220,81 @@ final class Plan
 			{
 				return steps;
 			}
+			Focus focus = null;
+			List<Skill> needed = new ArrayList<>();
+			if (focusing)
+			{
+				for (Focus candidate : focusOrder)
+				{
+					for (Skill skill : open)
+					{
+						if (simulated.getOrDefault(skill, 1) < focusLevel(plan, candidate, skill))
+						{
+							needed.add(skill);
+						}
+					}
+					if (!needed.isEmpty())
+					{
+						focus = candidate;
+						break;
+					}
+				}
+			}
 			if (open.size() > 1 && last != null)
 			{
 				open.remove(last);
 			}
-			Skill skill = choose(open, levels, last, strategy, random);
-			int from = levels.get(skill);
+			List<Skill> pool = open;
+			if (focus != null)
+			{
+				List<Skill> focused = new ArrayList<>();
+				List<Skill> others = new ArrayList<>();
+				for (Skill skill : open)
+				{
+					(needed.contains(skill) ? focused : others).add(skill);
+				}
+				boolean toward = random.nextDouble() < chance;
+				pool = toward ? focused : others;
+				if (pool.isEmpty())
+				{
+					pool = toward ? others : focused;
+				}
+			}
+			Skill skill = choose(pool, levels, last, strategy, random);
+			int start = levels.get(skill);
 			int size;
 			if (maxStep <= 0)
 			{
-				int[] range = smartRange(from);
+				int[] range = smartRange(start);
 				size = range[0] + random.nextInt(range[1] - range[0] + 1);
 			}
 			else
 			{
 				size = 1 + random.nextInt(maxStep);
 			}
-			int to = Math.min(plan.target.get(skill.name()), from + size);
-			steps.add(new Step(skill.name(), from, to, method));
-			levels.put(skill, to);
+			int to = Math.min(plan.target.get(skill.name()), start + size);
+			Step step = new Step(skill.name(), start, to, method);
+			if (focus != null && needed.contains(skill))
+			{
+				// Ends at the level the checkpoint needs, not past it
+				step.to = Math.min(to, focusLevel(plan, focus, skill));
+				step.checkpoint = focus.key;
+			}
+			steps.add(step);
+			levels.put(skill, step.to);
+			simulated.put(skill, step.to);
 			last = skill;
 		}
+	}
+
+	/**
+	 * The level a checkpoint needs of a skill, at most the plan's level for it; 0 when it needs none.
+	 */
+	private static int focusLevel(Plan plan, Focus focus, Skill skill)
+	{
+		Integer needed = focus.levels.get(skill);
+		Integer wanted = plan.target.get(skill.name());
+		return needed == null || wanted == null ? 0 : Math.min(needed, wanted);
 	}
 
 	/**
@@ -350,6 +473,7 @@ final class Plan
 		copy.name = name;
 		copy.sources = new ArrayList<>(sources == null ? List.of() : sources);
 		copy.finishedAt = new LinkedHashMap<>(finishedAt == null ? Map.of() : finishedAt);
+		copy.focus = focus;
 		return copy;
 	}
 

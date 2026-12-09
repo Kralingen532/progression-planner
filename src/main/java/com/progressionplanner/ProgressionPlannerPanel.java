@@ -175,7 +175,7 @@ class ProgressionPlannerPanel extends PluginPanel
 		{
 			return;
 		}
-		// Only the numbers changed (you are training): on the Plan tab the completed goals stay as they are
+		// Only the numbers changed (you are training): the Plan tab is built again without rebuilding the panel
 		try
 		{
 			if (dataStructure.equals(renderedStructure) && current == Tab.GOALS && goalsView.refreshLive(data))
@@ -255,7 +255,7 @@ class ProgressionPlannerPanel extends PluginPanel
 	{
 		JPopupMenu menu = new JPopupMenu();
 		boolean hasPlan = data != null && data.plan != null;
-		menu.add(menuItem("New plan...", "Make a new plan: levels to reach; the plugin makes small goals to get there",
+		menu.add(menuItem("New plan", "Make a new plan: levels to reach; the plugin makes small goals to get there",
 			() ->
 			{
 				if (data != null && confirmChangePlan(data))
@@ -263,7 +263,7 @@ class ProgressionPlannerPanel extends PluginPanel
 					goalsView.openPlanDialog(planButton, data);
 				}
 			}));
-		menu.add(menuItem("Saved plans...", "Plans you saved, to use again", () ->
+		menu.add(menuItem("Saved plans", "Plans you saved, to use again", () ->
 		{
 			if (data != null)
 			{
@@ -272,7 +272,7 @@ class ProgressionPlannerPanel extends PluginPanel
 		}));
 		if (hasPlan)
 		{
-			menu.add(menuItem("Save current plan...", "Keep this plan, with what is left of it, to use again later",
+			menu.add(menuItem("Save current plan", "Keep this plan, with what is left of it, to use again later",
 				() ->
 				{
 					String name = Ui.askName(planButton, "Save plan", data.plan.name);
@@ -284,7 +284,7 @@ class ProgressionPlannerPanel extends PluginPanel
 					}
 				}));
 			menu.addSeparator();
-			menu.add(menuItem("Rename plan...", null, () ->
+			menu.add(menuItem("Rename plan", "Give your plan another name", () ->
 			{
 				String name = Ui.askName(planButton, "Rename plan", data.plan.name);
 				if (name != null)
@@ -292,12 +292,12 @@ class ProgressionPlannerPanel extends PluginPanel
 					plugin.renamePlan(name);
 				}
 			}));
-			JMenuItem clear = menuItem("Clear plan...", "Delete your plan and its open goals; your completed goals stay",
+			JMenuItem clear = menuItem("Clear plan", "Delete your plan and its open goals; goals you reached stay in the History tab",
 				() ->
 				{
 					int answer = JOptionPane.showConfirmDialog(planButton,
 						"<html><body style='width: 260px'>Delete your plan? The progress of your current goals is "
-							+ "lost. Completed goals stay.<br><br>Tip: save your plan first, to use it again "
+							+ "lost. Goals you reached stay in the History tab.<br><br>Tip: save your plan first, to use it again "
 							+ "later.</body></html>", "Clear plan", JOptionPane.OK_CANCEL_OPTION,
 						JOptionPane.WARNING_MESSAGE);
 					if (answer == JOptionPane.OK_OPTION)
@@ -369,7 +369,7 @@ class ProgressionPlannerPanel extends PluginPanel
 		String[] options = {"Save plan first", "Replace plan", "Cancel"};
 		int answer = JOptionPane.showOptionDialog(planButton,
 			"<html><body style='width: 300px'>A new plan replaces your current plan and the progress of your "
-				+ "current goals. Completed goals stay.<br><br>Save your current plan first to use it again later "
+				+ "current goals. Goals you reached stay in the History tab.<br><br>Save your current plan first to use it again later "
 				+ "from Saved plans.</body></html>",
 			"New plan", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
 		if (answer == 1)

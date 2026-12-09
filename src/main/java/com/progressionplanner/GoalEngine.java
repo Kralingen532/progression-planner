@@ -524,6 +524,35 @@ final class GoalEngine
 	}
 
 	/**
+	 * Puts the upcoming goals of the plan in a new order with checkpoint focus (see Plan.refocus). The open goals stay
+	 * as they are; the upcoming goals start where they end.
+	 */
+	void refocus(List<Plan.Focus> focus, double chance, String mode, int maxStep,
+		ProgressionPlannerConfig.Strategy strategy, java.util.Random random)
+	{
+		Plan current = plan;
+		if (current == null || current.complete())
+		{
+			return;
+		}
+		Map<Skill, Integer> levels = new java.util.EnumMap<>(Skill.class);
+		for (Map.Entry<Skill, Integer> entry : skillXp.entrySet())
+		{
+			levels.put(entry.getKey(), Experience.getLevelForXp(Math.max(0, entry.getValue())));
+		}
+		for (Goal goal : goals)
+		{
+			if (goal.isOpen() && goal.skill != null)
+			{
+				levels.merge(goal.skill, Experience.getLevelForXp(goal.targetXp), Math::max);
+			}
+		}
+		current.refocus(focus, chance, mode, levels, maxStep, strategy, random);
+		dirty = true;
+		save();
+	}
+
+	/**
 	 * Trains a skill of the plan the other way from now on: Active becomes AFK or the other way round. Its upcoming
 	 * goals move to the other list in the same order, and an open goal of the skill goes back in front of that list
 	 * with what is left of it: it starts right away when that list has no open goal, otherwise it is next. The goal
@@ -572,6 +601,18 @@ final class GoalEngine
 		if (goal != null && !goal.isOpen())
 		{
 			goals.remove(goal);
+			// The plan it was reached in counts one goal (and its levels) less
+			for (PlanRecord record : history)
+			{
+				if (goal.status == Goal.Status.COMPLETED && record.contains(goal.completedAt))
+				{
+					record.goals = Math.max(0, record.goals - 1);
+					record.levels = Math.max(0, record.levels - Math.max(0,
+						Experience.getLevelForXp(goal.targetXp) - Experience.getLevelForXp(goal.startXp)));
+					store.saveHistory(history);
+					break;
+				}
+			}
 			dirty = true;
 			save();
 		}

@@ -10,10 +10,15 @@ Ideas for a later version. Nothing here is promised.
 - Goals past level 99 and XP goals: virtual levels up to 126, XP goals up to 200M, and goals as an amount of XP
   ("gain 300k Attack XP").
 
-## 1.1.0 (not released yet)
+## 1.1.0 (2026-12-09)
 
 ### Fixes
 
+- Clearer setting descriptions, saying what each one does. Shorter names for the goal card labels (Top left, Top
+  right, Bottom left, Bottom right, Bar label) and the on-screen lines (Top line, Bottom line), so they are no longer
+  cut off. The settings themselves did not change.
+- The Quests and Diaries windows are small again: a short explanation that wraps, a narrower list, the search field
+  ready to type in, and double-click to choose.
 - Goal cards: an info label that is too wide for its spot (such as "Actions left: 32.0k") is no longer cut off. The
   right column moves left when it needs the room, and uses a shorter caption ("Act. left:") when even that is not
   enough.
@@ -22,6 +27,13 @@ Ideas for a later version. Nothing here is promised.
 
 ### New
 
+- The parts of the Plan tab (Current plan, Current goals, Overview, Skills in your plan, Upcoming goals) can be put in
+  another order: drag a title up or down; an orange line shows where it goes. Right-click a title for "Reset panel
+  order". Clicking a title still folds it.
+- Setting "Checkpoint focus" (Goals): Off, Light (default) or Strong. In a plan made from quests or diaries, the
+  skills the next checkpoint still needs come up more often, the quests to do first before the quests that need
+  them, and such a goal ends at the level the checkpoint needs. Other skills of the plan still come up in between.
+  Changing it puts the upcoming goals in a new order; open goals stay.
 - "Levels per skill goal" (with the Fixed goal size) now goes up to 98 (was 10), so one goal can be 1 to 99.
 - Setting "Upcoming goals shown" (Plan tab): how many upcoming goals the Active and the AFK list each show before
   "Show more", from 1 up to all. Default 3 (was always 5).
@@ -29,15 +41,14 @@ Ideas for a later version. Nothing here is promised.
   days or hours ("5 hours", "< 1 hour"). For the goal cards and the on-screen tracker.
 - Right-click a goal or an upcoming goal and choose "Switch to AFK" or "Switch to Active" to train that skill the
   other way from now on, with all its goals.
-- Plan overview (setting "Plan overview" in Plan tab: Off, Compact or Extended).
-  - Compact (the default): under the plan's name, how far the plan is, the goals reached, the next quest or diary and
-    the last thing reached.
-  - Extended: an Overview part in place of Plan progress: levels gained, goals reached, skills done, the start date
-    and the time remaining in a framed list with icons, and under it the next checkpoints and the last three things
-    reached (goals, quests and diaries).
+- Plan overview (setting "Plan overview" in Panel: Off, Compact or Extended): an Overview part in place of Plan
+  progress, with the plan's progress, three tiles (levels gained, goals reached, skills done), the time in a framed
+  box, the next checkpoints and what you reached lately. Compact shows the tiles, the time remaining, one checkpoint
+  and the last thing reached; Extended also the start date, three checkpoints and three things reached. Off keeps the
+  plain Plan progress.
 - Checkpoints: a plan made from a quest, diary or template remembers them. Its checkpoints are those quests and
   diaries plus every quest still to do before them, as far back as the chain goes. For each one it shows whether its
-  levels are ready, how many skills are left, or what has to be done first (a quest, a combat level or quest
+  levels are ready, how many skills are left, or what has to be done first ("blocked": a quest, a combat level or quest
   points). At most three are shown: what you can do now first. Items are not checked.
 - Levels / XP switch in Plan progress (and in Overview): count how far the plan is in levels ("64 of 110 levels")
   or in XP ("2.9M of 9.4M XP"), the default as before. The compact overview follows it; Skills in your plan always

@@ -61,6 +61,8 @@ final class PanelData
 	boolean diaryIcon;
 	// The other parts of the Plan tab that are folded away (see GoalsView)
 	final Set<String> collapsed = new HashSet<>();
+	// The order of the parts of the Plan tab, top to bottom (see GoalsView.PARTS); dragged by their title
+	List<String> partOrder = new ArrayList<>(GoalsView.PARTS);
 	// Parts of the Plan tab that can be turned off in the settings
 	boolean showPlanProgress = true;
 	boolean showSkillOverview = true;
@@ -92,7 +94,7 @@ final class PanelData
 		}
 		b.append('|').append(planComplete).append(plan == null ? "" : plan.target).append(plan == null ? "" : plan.method)
 			.append(plan == null ? "" : plan.name)
-			.append(new TreeSet<>(collapsed)).append(canvas).append(pauseMillis).append(questBoosts)
+			.append(new TreeSet<>(collapsed)).append(partOrder).append(canvas).append(pauseMillis).append(questBoosts)
 			.append(Arrays.toString(infoLabels)).append(barLabel).append(levelMarkers).append(roundedTime).append(upcomingShown).append(overview).append(questIcon).append(diaryIcon).append(progressInLevels)
 			.append(history.size()).append(history.isEmpty() ? 0 : history.get(history.size() - 1).endedAt)
 			.append(plan == null ? "" : plan.sources.size()).append(plan == null ? "" : plan.finishedAt)
@@ -105,8 +107,8 @@ final class PanelData
 
 	/**
 	 * What changes while you train, as text: the numbers, bars and times of the current goals, your levels (plan
-	 * progress, skills in your plan) and the remembered rates. When only this changes, only the top part of the Plan
-	 * tab is built again; the upcoming and completed goals stay as they are.
+	 * progress, skills in your plan) and the remembered rates. When only this changes, only the content of the Plan
+	 * tab is built again, not the whole panel.
 	 */
 	String liveFingerprint()
 	{

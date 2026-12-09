@@ -14,6 +14,8 @@ import net.runelite.client.config.Units;
 @ConfigGroup(ProgressionPlannerPlugin.CONFIG_GROUP)
 public interface ProgressionPlannerConfig extends Config
 {
+	String CHECKPOINT_FOCUS_KEY = "checkpointFocus";
+
 	/**
 	 * Which skill comes next when a new goal is cut into small goals.
 	 */
@@ -28,6 +30,36 @@ public interface ProgressionPlannerConfig extends Config
 		Strategy(String label)
 		{
 			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	/**
+	 * How often the next goal of a quest or diary plan is a skill the next checkpoint still needs.
+	 */
+	enum CheckpointFocus
+	{
+		OFF("Off", 0),
+		LIGHT("Light", 0.6),
+		STRONG("Strong", 0.85);
+
+		private final String label;
+		private final double chance;
+
+		CheckpointFocus(String label, double chance)
+		{
+			this.label = label;
+			this.chance = chance;
+		}
+
+		double chance()
+		{
+			return chance;
 		}
 
 		@Override
@@ -135,7 +167,7 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigSection(
 		name = "Goals",
-		description = "How a new plan is cut into small goals",
+		description = "How goals are made, and what happens when you reach one",
 		position = 10
 	)
 	String goalsSection = "goals";
@@ -188,7 +220,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "wiseOldMan",
 		name = "Wise Old Man",
-		description = "Show the WOM tab with your data from wiseoldman.net",
+		description = "Adds a WOM tab that shows your XP gained per skill over a period you choose, fetched from "
+			+ "wiseoldman.net",
 		warning = "This feature submits your IP address and your RuneScape name to a 3rd-party server not controlled or "
 			+ "verified by RuneLite developers",
 		position = 1
@@ -227,8 +260,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "levelsReadyPopup",
 		name = "Levels ready pop-up",
-		description = "Plans made from a quest, diary or template: a pop-up when a level-up gives you every level for "
-			+ "one of its quests or diaries",
+		description = "A pop-up when a level-up gives you every level a quest or diary of your plan needs. Only for "
+			+ "plans made from quests, diaries or templates.",
 		position = 3,
 		section = goalsSection
 	)
@@ -240,9 +273,9 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "goalSize",
 		name = "Goal size",
-		description = "Smart: big goals at low levels, where levels are quick (15 to 29 levels at level 1), getting "
-			+ "smaller as levels take longer (1 to 3 in the 80s, 1 to 2 in the 90s), each a random size in that "
-			+ "range. Fixed: 1 up to \"Levels per skill goal\" levels. Used when you make a new plan.",
+		description = "How many levels one goal is. Smart: big goals at low levels, where levels are quick (15 to 29 "
+			+ "levels at level 1), smaller as levels take longer (1 to 3 in the 80s, 1 to 2 in the 90s). Fixed: "
+			+ "a random size from 1 up to \"Levels per skill goal\". Used when a new plan is made.",
 		position = 6,
 		section = goalsSection
 	)
@@ -255,7 +288,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "maxStep",
 		name = "Levels per skill goal",
-		description = "With the fixed goal size: a goal is 1 up to this many levels. Used when you make a new plan.",
+		description = "Only with Goal size Fixed: the largest goal in levels; each goal is 1 up to this many levels. "
+			+ "Does nothing with Smart. Used when a new plan is made.",
 		position = 7,
 		section = goalsSection
 	)
@@ -267,8 +301,9 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "strategy",
 		name = "Skill order",
-		description = "Which skill comes next in your plan: random, mostly low skills, or lowest first. "
-			+ "Used when you make a new plan.",
+		description = "Which skill the next goal is for. Random: any skill of the plan. Mostly low: random, but low "
+			+ "skills come up more often. Lowest first: always your lowest skill. Never the same skill twice in "
+			+ "a row. Used when a new plan is made.",
 		position = 8,
 		section = goalsSection
 	)
@@ -280,8 +315,9 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "questBoosts",
 		name = "Count stat boosts",
-		description = "Quest and diary goals: where a level may be boosted, aim lower by what a common boost gives "
-			+ "(e.g. +5 Agility from a summer pie)",
+		description = "Plans made from quests or diaries, and their checkpoints: where a quest allows a boost, plan the "
+			+ "level minus a common boost (such as +5 Agility from a summer pie) and count it as ready at that "
+			+ "level",
 		position = 1,
 		section = experimentalSection
 	)
@@ -293,11 +329,26 @@ public interface ProgressionPlannerConfig extends Config
 	// ------------------------------------------------------------------ tracker
 
 	@ConfigItem(
+		keyName = CHECKPOINT_FOCUS_KEY,
+		name = "Checkpoint focus",
+		description = "Plans made from quests or diaries: how often the next goal is a skill the next checkpoint still "
+			+ "needs (quests you must do first come first). Such a goal stops at the level that checkpoint needs. Off: "
+			+ "never. Light: about 6 in 10 goals. Strong: about 8 in 10. Changing it puts your upcoming goals "
+			+ "in a new order; your current goals stay.",
+		position = 9,
+		section = goalsSection
+	)
+	default CheckpointFocus checkpointFocus()
+	{
+		return CheckpointFocus.LIGHT;
+	}
+
+	@ConfigItem(
 		keyName = "questMenu",
 		name = "Plan levels menu option",
 		description = "Right-click a quest in the quest list, or an area in the achievement diary tab, and choose "
 			+ "Plan levels to make a new plan of the levels it needs",
-		position = 9,
+		position = 10,
 		section = goalsSection
 	)
 	default boolean questMenu()
@@ -310,9 +361,9 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "planOverview",
 		name = "Plan overview",
-		description = "Compact: progress, goals reached and the next quest or diary under the plan's name. Extended: an "
-			+ "Overview part (in place of Plan progress) with levels gained, the time left, the next checkpoints and "
-			+ "what you reached lately. Off: only the name.",
+		description = "What the top of the Plan tab shows. Compact: progress, levels gained, goals reached, skills "
+			+ "done, the time remaining, the next checkpoint and the last thing reached. Extended: also the "
+			+ "start date, three checkpoints and three things reached. Off: the plain Plan progress part.",
 		position = -1,
 		section = goalsTabSection
 	)
@@ -324,8 +375,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showPlanProgress",
 		name = "Show plan progress",
-		description = "How much of your plan is done and about how long the rest takes (with the Extended plan "
-			+ "overview it is part of Overview)",
+		description = "With Plan overview Off: the Plan progress part (how much of the plan is done and about how long "
+			+ "the rest takes). With Compact or Extended: the time remaining in Overview.",
 		position = 0,
 		section = goalsTabSection
 	)
@@ -337,7 +388,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showSkillOverview",
 		name = "Show skills in your plan",
-		description = "Every skill of your plan with the level wanted and a progress bar",
+		description = "The Skills in your plan part: every skill of the plan from its start level to the level wanted, "
+			+ "with a progress bar",
 		position = 1,
 		section = goalsTabSection
 	)
@@ -349,7 +401,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showUpcoming",
 		name = "Show upcoming goals",
-		description = "The next goal of every skill, which you can drag to change the order",
+		description = "The Upcoming goals part: the goals after your current ones, in an Active and an AFK list. Drag a "
+			+ "goal to change the order.",
 		position = 2,
 		section = goalsTabSection
 	)
@@ -375,7 +428,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showCompleted",
 		name = "Show History tab",
-		description = "The History tab: your plans per year, with the goals reached in them",
+		description = "The History tab: your plans per year, with their dates, the goals reached and the levels gained",
 		position = 4,
 		section = goalsTabSection
 	)
@@ -413,8 +466,8 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigItem(
 		keyName = "infoTopLeft",
-		name = "Top-left info label",
-		description = "What the goal card shows top left",
+		name = "Top left",
+		description = "What the goal card shows top left, such as XP gained, XP left or XP per hour",
 		position = 3,
 		section = trackerSection
 	)
@@ -425,8 +478,8 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigItem(
 		keyName = "infoTopRight",
-		name = "Top-right info label",
-		description = "What the goal card shows top right",
+		name = "Top right",
+		description = "What the goal card shows top right, such as XP gained, XP left or XP per hour",
 		position = 4,
 		section = trackerSection
 	)
@@ -437,8 +490,8 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigItem(
 		keyName = "infoBottomLeft",
-		name = "Bottom-left info label",
-		description = "What the goal card shows bottom left",
+		name = "Bottom left",
+		description = "What the goal card shows bottom left, such as XP gained, XP left or XP per hour",
 		position = 5,
 		section = trackerSection
 	)
@@ -449,8 +502,8 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigItem(
 		keyName = "infoBottomRight",
-		name = "Bottom-right info label",
-		description = "What the goal card shows bottom right",
+		name = "Bottom right",
+		description = "What the goal card shows bottom right, such as XP gained, XP left or XP per hour",
 		position = 6,
 		section = trackerSection
 	)
@@ -461,8 +514,9 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigItem(
 		keyName = "barLabel",
-		name = "Progress bar label",
-		description = "What the middle of the progress bar shows while the tracker runs (\"Paused\" when it does not)",
+		name = "Bar label",
+		description = "What the middle of a goal card's progress bar shows while its tracker runs. It shows \"Paused\" "
+			+ "when the tracker is paused.",
 		position = 7,
 		section = trackerSection
 	)
@@ -488,7 +542,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "levelMarkers",
 		name = "Show intermediate level markers",
-		description = "For goals over more than one level: a mark in the bar at every level in between",
+		description = "A small mark in the progress bar at every level between the goal's start and end, for goals of "
+			+ "more than one level",
 		position = 9,
 		section = trackerSection
 	)
@@ -502,9 +557,9 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "canvasMenu",
 		name = "Add skill tab canvas menu option",
-		description = "Right-click a skill with a goal in the skills tab to add its goal to the game screen "
-			+ "(Add to canvas), or remove it. Right-clicking a goal in the panel does the same. "
-			+ "After logging out the game screen is empty again.",
+		description = "Adds \"Add to canvas\" to the right-click menu of a skill with a goal in the skills tab: shows "
+			+ "that goal on the game screen (or removes it). Right-clicking a goal in the panel does the same. "
+			+ "The game screen is empty again after logging out.",
 		position = 1,
 		section = overlaySection
 	)
@@ -515,7 +570,7 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigItem(
 		keyName = "overlayLeftLabel",
-		name = "On-screen tracker display mode (top)",
+		name = "Top line",
 		description = "What a goal on the game screen shows on its top line",
 		position = 2,
 		section = overlaySection
@@ -527,7 +582,7 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigItem(
 		keyName = "overlayRightLabel",
-		name = "On-screen tracker display mode (bottom)",
+		name = "Bottom line",
 		description = "What a goal on the game screen shows on its bottom line",
 		position = 3,
 		section = overlaySection

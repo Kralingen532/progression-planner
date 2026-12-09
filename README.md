@@ -35,7 +35,7 @@ bottom of the panel.
 4. Click **OK**. The plugin cuts your plan into small goals.
 
 When you already have a plan, **New plan** first warns you that a new plan replaces your current one and the
-progress of your current goals (completed goals stay). **Save plan first** saves your current plan, to use it again
+progress of your current goals (goals you reached stay in the History tab). **Save plan first** saves your current plan, to use it again
 later from **Saved plans**.
 
 Skills at level 99 are not in the list.
@@ -70,17 +70,25 @@ goal is a random size from 1 up to a number of levels you choose (up to 98, so o
 The **Skill order** setting decides which skill comes next: random, mostly low skills, or lowest first. The same skill
 never comes twice in a row while another one is left.
 
+In a plan made from quests or diaries, **Checkpoint focus** makes the skills of the next checkpoint come up more
+often, starting with the quests you have to do first. Such a goal ends at the level that checkpoint needs. Other skills
+of the plan still come up in between. Light (the default) leans a little toward the checkpoint, Strong a lot, Off not
+at all. Changing the setting puts your upcoming goals in a new order; your current goals stay.
+
 ## The Plan tab
 
-**Current plan** – your plan's name, at the top. Right-click it to **Rename plan**. Under it, the **plan overview**
-(setting *Plan overview*):
+The parts below are shown top to bottom in this order at first. Drag a part's title (such as **Overview**) up or down
+to put it somewhere else; an orange line shows where it goes. Right-click a title and choose **Reset panel order** to
+put them back. Clicking a title still folds the part.
 
-- **Compact** (the default): how much of the plan is done, the goals reached, the next quest or diary of the plan and
-  the last thing you reached.
-- **Extended**: an **Overview** part instead of Plan progress: levels gained, goals reached, skills done, the start
-  date and the time remaining, and under it the next [checkpoints](#checkpoints) and the last three things you
-  reached.
-- **Off**: only the name.
+**Current plan** – your plan's name, at the top. Right-click it to **Rename plan**.
+
+**Overview** – in place of Plan progress (setting *Plan overview*):
+
+- **Compact** (the default): how much of the plan is done, three tiles with the levels gained, goals reached and skills
+  done, the time remaining, the next [checkpoint](#checkpoints) and the last thing you reached.
+- **Extended**: also the start date, the next three checkpoints and the last three things you reached.
+- **Off**: the plain Plan progress below.
 
 Click the header of Overview, Plan progress, Skills in your plan or Upcoming goals to fold that part away, and click it
 again to open it. The plugin remembers what you folded.
@@ -105,7 +113,8 @@ Right-click a goal for:
 | **Replace with** | Swaps this goal with an upcoming goal of the same method (Active or AFK) |
 | **Switch to AFK / Switch to Active** | Trains this skill the other way from now on, with all its goals |
 
-**Plan progress** – how much of your whole plan is done, in **Levels** or **XP** (click to switch), and about how
+**Plan progress** (with *Plan overview* Off; otherwise part of Overview) – how much of your whole plan is done, in
+**Levels** or **XP** (click to switch), and about how
 long the rest will take at your usual XP per hour. Skills you have not trained yet are named under it ("Not measured
 yet"). The plugin remembers your XP per hour per skill between sessions (only the last 10 hours of training count, so
 it follows when you switch to a faster method).
@@ -118,7 +127,7 @@ setting, from 1 up to all); **Show more** shows the rest. **Drag** a goal up or 
 right-click it to switch its skill to the other list.
 
 When every goal of your plan is reached you get the Plan completed pop-up. Make your next plan with **Plan menu → New
-plan**. **Plan menu → Clear plan** deletes your plan and its open goals, after asking; your completed goals stay.
+plan**. **Plan menu → Clear plan** deletes your plan and its open goals, after asking; goals you reached stay in the History tab.
 
 ## Checkpoints
 
@@ -126,7 +135,8 @@ A plan made from a quest, diary or template remembers them. Its checkpoints are 
 quest still to do before them, as far back as the chain goes. For each one the plugin shows:
 
 - **levels ready** – you have every level it needs
-- **do first** – the levels are there, but first a quest, a combat level or quest points are needed
+- **blocked** – the levels are there, but first a quest, a combat level or quest points are needed (hover to see
+  which)
 - **N skills left** – levels still to train (hover for which)
 
 At most three are shown, what you can do now first. Hover over a goal's name to see which of them it counts toward.
@@ -142,8 +152,6 @@ Your plans per year, newest first: the one you are working on, completed plans (
 each with its dates, the goals reached and the levels gained. Click a plan to see its goals. Goals from before the
 History tab are under "Earlier goals". The total is at the bottom. Right-click a plan or a goal for **Delete from
 history** or **Clear history**. A plan in which you reached nothing is not kept.
-
-![The History tab](https://raw.githubusercontent.com/Kralingen532/progression-planner/master/docs/history.png)
 
 ## On-screen tracker
 
@@ -195,22 +203,24 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 | Goals | Levels ready pop-up | A pop-up when you get every level for a quest or diary of your plan (off by default) |
 | Goals | Celebration sound | A short fanfare when you reach a goal, a bigger one when your plan is done |
 | Goals | Goal size | Smart or Fixed (see above) |
-| Goals | Levels per skill goal | The largest goal with the Fixed goal size (up to 98) |
+| Goals | Levels per skill goal | The largest goal with the Fixed goal size (up to 98); does nothing with Smart |
 | Goals | Skill order | Random, Mostly low or Lowest first |
+| Goals | Checkpoint focus | Off, Light or Strong: how often the next goal trains toward the next checkpoint (see above) |
 | Goals | Plan levels menu option | The Plan levels option in the quest list and achievement diary tab |
 | Panel | Plan overview | Off, Compact or Extended (see above) |
-| Panel | Show plan progress / skills in your plan / upcoming goals | Shows or hides that part |
+| Panel | Show plan progress | Plan progress (with Plan overview Off), or the time remaining in Overview |
+| Panel | Show skills in your plan / upcoming goals | Shows or hides that part |
 | Panel | Upcoming goals shown | How many upcoming goals each list shows before Show more |
 | Panel | Show History tab | Shows or hides the History tab |
 | Tracker | Pause tracking after | Minutes without XP before a tracker pauses (default 1, 0 = never) |
 | Tracker | Pause on logout | Pauses every tracker when you log out |
-| Tracker | Info labels (4) | What the goal cards show |
-| Tracker | Progress bar label | What the middle of the bar shows |
+| Tracker | Top left / Top right / Bottom left / Bottom right | What the goal cards show in each corner |
+| Tracker | Bar label | What the middle of a goal card's progress bar shows |
 | Tracker | Time left | Exact (like the XP Tracker) or Rounded to whole hours or days |
 | Tracker | Show intermediate level markers | A mark in the bar at every level in between |
 | Overlay | Add skill tab canvas menu option | The Add to canvas option in the skills tab |
-| Overlay | On-screen tracker display mode (top / bottom) | The two lines of the on-screen tracker |
-| Experimental | Count stat boosts | Quest and diary goals: lower boostable requirements by a common boost |
+| Overlay | Top line / Bottom line | What a goal on the game screen shows on each line |
+| Experimental | Count stat boosts | Quest and diary plans: plan a boostable level minus a common boost |
 
 ## Good to know
 
@@ -227,8 +237,9 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 
 New:
 
-- **Plan overview** under the plan's name: Compact (progress, goals reached, next quest or diary, last thing
-  reached) or Extended (levels gained, goals reached, skills done, start date, time remaining). Can be turned off.
+- **Overview** in place of Plan progress: Compact (progress, tiles with levels gained, goals and skills done, time
+  remaining, next checkpoint, last thing reached) or Extended (also start date, three checkpoints, three things
+  reached). Can be turned off.
 - **Checkpoints**: a plan made from a quest, diary or template shows which of them (and of the quests before them)
   have their levels ready, how many skills are left, or what has to be done first. Optional pop-up when a level-up
   gives you every level for one.
@@ -236,6 +247,10 @@ New:
   list moved here.
 - **Quick start** when you have no plan, and one **Plan menu** at the bottom of the panel.
 - **Levels / XP switch** for plan progress.
+- **Checkpoint focus**: in a quest or diary plan, the skills of the next checkpoint come up more often (prequests
+  first), and such a goal ends at the level it needs. Off, Light or Strong.
+- **Move the parts of the Plan tab**: drag a title (Current plan, Current goals, Overview, Skills in your plan,
+  Upcoming goals) up or down. Right-click a title to reset the order.
 - **Switch to AFK / Active**: right-click a goal or an upcoming goal to train that skill the other way from now on.
 - **Skills in your plan** shows where each skill started and where it goes ("Mining 40 → 70").
 - Hover over a goal's progress bar for its XP, or over its name for the quests and diaries it counts toward.
@@ -245,6 +260,7 @@ New:
 
 Fixed:
 
+- Clearer setting descriptions, and shorter setting names that are no longer cut off.
 - Labels on the goal cards are no longer cut off.
 - The plan's time estimate is rounded, so it no longer changes all the time.
 

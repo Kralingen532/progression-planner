@@ -672,4 +672,33 @@ public class GoalEngineTest
 		assertEquals(id, reloaded.active(Plan.ACTIVE).id);
 		assertEquals(left, store.plan.queue.size());
 	}
+
+	@Test
+	public void refocusKeepsTheOpenGoalAndStartsWhereItEnds()
+	{
+		want(Skill.RANGED, 15, 40, Plan.ACTIVE);
+		want(Skill.AGILITY, 40, 56, Plan.ACTIVE);
+		GoalEngine engine = engine();
+		engine.setSynced(true);
+		engine.setPlan(plan(3));
+		Goal open = engine.active(Plan.ACTIVE);
+		int openTo = Experience.getLevelForXp(open.targetXp);
+		Map<Skill, Integer> needs = new EnumMap<>(Skill.class);
+		needs.put(Skill.RANGED, 25);
+		engine.refocus(List.of(new Plan.Focus("UNDERGROUND_PASS", needs)), 1.0, "STRONG", 3,
+			ProgressionPlannerConfig.Strategy.RANDOM, new Random(3));
+		assertEquals(open.id, engine.active(Plan.ACTIVE).id);
+		Map<String, Integer> reachedLevel = new java.util.HashMap<>();
+		reachedLevel.put("RANGED", 15);
+		reachedLevel.put("AGILITY", 40);
+		reachedLevel.put(open.skill.name(), openTo);
+		for (Plan.Step step : engine.plan().queue)
+		{
+			assertEquals(step.skill, (int) reachedLevel.get(step.skill), step.from);
+			reachedLevel.put(step.skill, step.to);
+		}
+		assertEquals(40, (int) reachedLevel.get("RANGED"));
+		assertEquals(56, (int) reachedLevel.get("AGILITY"));
+		assertEquals("STRONG", store.plan.focus);
+	}
 }

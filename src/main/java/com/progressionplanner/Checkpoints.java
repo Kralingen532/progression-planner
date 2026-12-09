@@ -63,7 +63,7 @@ final class Checkpoints
 		}
 
 		/**
-		 * Short status text for the panel: "levels ready", "2 skills left", "do first", "done".
+		 * Short status text for the panel: "levels ready", "2 skills left", "blocked", "done".
 		 */
 		String statusText()
 		{
@@ -72,7 +72,7 @@ final class Checkpoints
 				case READY:
 					return withBoost ? "ready (boost)" : "levels ready";
 				case DO_FIRST:
-					return "do first";
+					return "blocked";
 				case SKILLS_LEFT:
 					return skillsLeft.size() + (skillsLeft.size() == 1 ? " skill left" : " skills left");
 				default:
@@ -92,7 +92,7 @@ final class Checkpoints
 					text.append(withBoost ? "every level is there with a boost" : "every level is there");
 					break;
 				case DO_FIRST:
-					text.append("levels are there; first ").append(String.join(", ", first));
+					text.append("blocked: the levels are there, but first ").append(String.join(", ", first));
 					break;
 				case SKILLS_LEFT:
 					text.append("still to train: ").append(String.join(", ", skillsLeft));
@@ -203,8 +203,7 @@ final class Checkpoints
 			{
 				continue;
 			}
-			int boosted = player.boosts && needed.boostable
-				? Math.max(1, needed.level - Requirements.boost(skill, needed.level)) : needed.level;
+			int boosted = neededLevel(skill, needed, player);
 			if (have >= boosted)
 			{
 				checkpoint.withBoost = true;
@@ -239,6 +238,62 @@ final class Checkpoints
 		checkpoint.status = !levelsMet ? Status.SKILLS_LEFT : checkpoint.first.isEmpty() ? Status.READY
 			: Status.DO_FIRST;
 		return checkpoint;
+	}
+
+	/**
+	 * The checkpoints still to reach, for checkpoint focus: each with the level it needs per skill (lowered by a
+	 * boost where "Count stat boosts" allows it), in the order to train for them: every quest after the quests to
+	 * do before it, otherwise in the plan's order. Checkpoints that need no level are left out.
+	 */
+	static List<Plan.Focus> focus(List<Checkpoint> all, Player player)
+	{
+		Map<String, Checkpoint> open = new java.util.LinkedHashMap<>();
+		for (Checkpoint checkpoint : all)
+		{
+			if (checkpoint.status != Status.DONE)
+			{
+				open.put(checkpoint.item.key, checkpoint);
+			}
+		}
+		List<Plan.Focus> order = new ArrayList<>();
+		Set<String> visited = new HashSet<>();
+		for (String key : open.keySet())
+		{
+			visit(key, open, visited, order, player);
+		}
+		return order;
+	}
+
+	private static void visit(String key, Map<String, Checkpoint> open, Set<String> visited, List<Plan.Focus> order,
+		Player player)
+	{
+		Checkpoint checkpoint = open.get(key);
+		if (checkpoint == null || !visited.add(key))
+		{
+			return;
+		}
+		for (String prereq : checkpoint.item.prereqs)
+		{
+			visit(prereq, open, visited, order, player);
+		}
+		Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
+		for (Map.Entry<Skill, Requirements.Level> entry : checkpoint.item.skills(player.ironman()).entrySet())
+		{
+			levels.put(entry.getKey(), neededLevel(entry.getKey(), entry.getValue(), player));
+		}
+		if (!levels.isEmpty())
+		{
+			order.add(new Plan.Focus(key, levels));
+		}
+	}
+
+	/**
+	 * The level that counts for a requirement: lower by a common boost when boosts count and the level may be boosted.
+	 */
+	static int neededLevel(Skill skill, Requirements.Level needed, Player player)
+	{
+		return player.boosts && needed.boostable
+			? Math.max(1, needed.level - Requirements.boost(skill, needed.level)) : needed.level;
 	}
 
 	/**

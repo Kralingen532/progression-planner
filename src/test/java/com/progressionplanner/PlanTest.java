@@ -192,4 +192,102 @@ public class PlanTest
 			assertTrue(step.to - step.from <= range[1]);
 		}
 	}
+
+	private Map<Skill, Integer> levels()
+	{
+		Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
+		for (Map.Entry<Skill, Integer> entry : skillXp.entrySet())
+		{
+			levels.put(entry.getKey(), Experience.getLevelForXp(entry.getValue()));
+		}
+		return levels;
+	}
+
+	@Test
+	public void checkpointFocusTrainsTheFirstCheckpointFirstAndStopsAtItsLevel()
+	{
+		want(Skill.RANGED, 15, 60, Plan.ACTIVE);
+		want(Skill.AGILITY, 40, 56, Plan.ACTIVE);
+		want(Skill.HERBLORE, 30, 50, Plan.ACTIVE);
+		Plan plan = plan(0, ProgressionPlannerConfig.Strategy.RANDOM);
+		Map<Skill, Integer> pass = new EnumMap<>(Skill.class);
+		pass.put(Skill.RANGED, 25);
+		Map<Skill, Integer> regicide = new EnumMap<>(Skill.class);
+		regicide.put(Skill.AGILITY, 56);
+		List<Plan.Focus> focus = Arrays.asList(new Plan.Focus("UNDERGROUND_PASS", pass),
+			new Plan.Focus("REGICIDE", regicide));
+		// Always toward the checkpoint: Ranged up to exactly 25 first, then Agility for Regicide
+		plan.refocus(focus, 1.0, "STRONG", levels(), 0, ProgressionPlannerConfig.Strategy.RANDOM, new Random(2));
+		assertEquals("STRONG", plan.focus);
+		Plan.Step first = plan.queue.get(0);
+		assertEquals("RANGED", first.skill);
+		assertEquals("UNDERGROUND_PASS", first.checkpoint);
+		assertTrue(first.to <= 25);
+		boolean rangedAt25 = false;
+		for (Plan.Step step : plan.queue)
+		{
+			if ("RANGED".equals(step.skill) && step.from < 25)
+			{
+				assertTrue(step.to <= 25);
+			}
+			rangedAt25 |= "RANGED".equals(step.skill) && step.to == 25;
+		}
+		assertTrue(rangedAt25);
+		// Every level is still in the plan, each skill in order
+		Map<String, Integer> reached = new HashMap<>(plan.start);
+		for (Plan.Step step : plan.queue)
+		{
+			assertEquals(step.skill, (int) reached.get(step.skill), step.from);
+			reached.put(step.skill, step.to);
+		}
+		assertEquals(plan.target, reached);
+	}
+
+	@Test
+	public void checkpointFocusKeepsOtherSkillsInBetween()
+	{
+		want(Skill.RANGED, 1, 60, Plan.ACTIVE);
+		want(Skill.HERBLORE, 1, 60, Plan.ACTIVE);
+		want(Skill.MINING, 1, 60, Plan.ACTIVE);
+		Plan plan = plan(1, ProgressionPlannerConfig.Strategy.RANDOM);
+		Map<Skill, Integer> needs = new EnumMap<>(Skill.class);
+		needs.put(Skill.RANGED, 60);
+		plan.refocus(List.of(new Plan.Focus("X", needs)), 0.6, "LIGHT", levels(), 1,
+			ProgressionPlannerConfig.Strategy.RANDOM, new Random(7));
+		int ranged = 0;
+		int others = 0;
+		for (int i = 0; i < 40; i++)
+		{
+			if ("RANGED".equals(plan.queue.get(i).skill))
+			{
+				ranged++;
+			}
+			else
+			{
+				others++;
+			}
+		}
+		// More Ranged than either other skill, but never only Ranged
+		assertTrue(ranged > others / 2);
+		assertTrue(others >= 10);
+	}
+
+	@Test
+	public void checkpointFocusOffGivesThePlainOrderAgain()
+	{
+		want(Skill.RANGED, 15, 40, Plan.ACTIVE);
+		want(Skill.FISHING, 20, 40, Plan.AFK);
+		Plan plan = plan(2, ProgressionPlannerConfig.Strategy.RANDOM);
+		plan.refocus(List.of(), 0, "OFF", levels(), 2, ProgressionPlannerConfig.Strategy.RANDOM, new Random(1));
+		assertEquals("OFF", plan.focus);
+		Map<String, Integer> reached = new HashMap<>(plan.start);
+		for (Plan.Step step : plan.queue)
+		{
+			assertNull(step.checkpoint);
+			assertEquals(plan.method.get(step.skill), step.method);
+			assertEquals(step.skill, (int) reached.get(step.skill), step.from);
+			reached.put(step.skill, step.to);
+		}
+		assertEquals(plan.target, reached);
+	}
 }

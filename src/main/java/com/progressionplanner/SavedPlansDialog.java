@@ -79,7 +79,7 @@ final class SavedPlansDialog
 		{
 			DataStore.SavedPlan entry = selected(list, entries);
 			if (entry != null && JOptionPane.showConfirmDialog(dialog, "Use \"" + entry.name + "\" as your plan? "
-				+ "It replaces your current goals (completed goals stay).", "Use plan", JOptionPane.OK_CANCEL_OPTION)
+				+ "It replaces your current goals (goals you reached stay in the History tab).", "Use plan", JOptionPane.OK_CANCEL_OPTION)
 				== JOptionPane.OK_OPTION)
 			{
 				plugin.useSavedPlan(entry);

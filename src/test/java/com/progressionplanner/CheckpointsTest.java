@@ -232,4 +232,28 @@ public class CheckpointsTest
 			"Well done! You have completed an easy task in the Ardougne area."));
 		assertFalse(ProgressionPlannerPlugin.completesQuestOrDiary(null));
 	}
+
+	@Test
+	public void focusPutsTheQuestsToDoFirstInFront()
+	{
+		Checkpoints.Player player = player(10);
+		player.progress = progress();
+		List<Plan.Focus> focus = Checkpoints.focus(Checkpoints.of(List.of("REGICIDE"), player), player);
+		// Regicide needs Underground Pass (Ranged 25) first; Biohazard and Plague City need no level
+		assertEquals(2, focus.size());
+		assertEquals("UNDERGROUND_PASS", focus.get(0).key);
+		assertEquals(25, (int) focus.get(0).levels.get(Skill.RANGED));
+		assertEquals("REGICIDE", focus.get(1).key);
+		assertEquals(56, (int) focus.get(1).levels.get(Skill.AGILITY));
+	}
+
+	@Test
+	public void focusLeavesOutWhatIsDone()
+	{
+		Checkpoints.Player player = player(10);
+		player.progress = progress("UNDERGROUND_PASS", "BIOHAZARD", "PLAGUE_CITY");
+		List<Plan.Focus> focus = Checkpoints.focus(Checkpoints.of(List.of("REGICIDE"), player), player);
+		assertEquals(1, focus.size());
+		assertEquals("REGICIDE", focus.get(0).key);
+	}
 }

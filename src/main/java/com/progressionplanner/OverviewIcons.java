@@ -25,7 +25,10 @@ enum OverviewIcons implements Icon
 	STARTED,
 	TIME,
 	MEASURED,
-	INFO;
+	INFO,
+	// For the quick start buttons: a scroll (templates) and a quill (your own plan)
+	SCROLL,
+	QUILL;
 
 	static final int SIZE = 16;
 	private static final Color GOLD = new Color(0xD8B25A);
@@ -123,6 +126,36 @@ enum OverviewIcons implements Icon
 				{
 					g.drawLine(i, 5, i, i % 2 == 0 ? 8 : 7);
 				}
+				break;
+			case SCROLL:
+				g.setColor(SAND);
+				g.fillRect(3, 3, 10, 10);
+				g.setColor(DARK_GOLD);
+				g.fill(new RoundRectangle2D.Double(1.5, 1.5, 13, 3.5, 3, 3));
+				g.fill(new RoundRectangle2D.Double(1.5, 11, 13, 3.5, 3, 3));
+				g.setColor(OUTLINE);
+				g.draw(new RoundRectangle2D.Double(1.5, 1.5, 13, 3.5, 3, 3));
+				g.draw(new RoundRectangle2D.Double(1.5, 11, 13, 3.5, 3, 3));
+				g.drawLine(3, 5, 3, 11);
+				g.drawLine(13, 5, 13, 11);
+				g.drawLine(5, 7, 11, 7);
+				g.drawLine(5, 9, 10, 9);
+				break;
+			case QUILL:
+				Path2D feather = new Path2D.Double();
+				feather.moveTo(14.5, 1.5);
+				feather.curveTo(9, 2, 5, 6, 4, 11);
+				feather.lineTo(6, 11);
+				feather.curveTo(10, 9, 13, 6, 14.5, 1.5);
+				feather.closePath();
+				g.setColor(SAND);
+				g.fill(feather);
+				g.setColor(OUTLINE);
+				g.draw(feather);
+				g.drawLine(14, 2, 5, 11);
+				g.setColor(STEEL);
+				g.setStroke(new BasicStroke(1.5f));
+				g.drawLine(5, 11, 2, 14);
 				break;
 			default:
 				g.setColor(GREY);
