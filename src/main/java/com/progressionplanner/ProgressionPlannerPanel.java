@@ -263,6 +263,11 @@ class ProgressionPlannerPanel extends PluginPanel
 					goalsView.openPlanDialog(planButton, data);
 				}
 			}));
+		if (data != null && data.plan != null && !data.planComplete)
+		{
+			menu.add(menuItem("Edit plan", "Change levels, methods or skills of your plan; what you reached stays",
+				() -> goalsView.openEditDialog(planButton, data)));
+		}
 		menu.add(menuItem("Saved plans", "Plans you saved, to use again", () ->
 		{
 			if (data != null)

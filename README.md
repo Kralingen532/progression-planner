@@ -46,13 +46,14 @@ Quick choices at the top of the window:
 
 | Button | What it does |
 | --- | --- |
-| **Quests** | Pick a quest or miniquest you have not done. Its skill requirements, including those of every quest you must do first, are filled in |
-| **Diaries** | The same for an achievement diary (filter by Easy, Medium, Hard or Elite) |
+| **Quests** | Tick one or more quests or miniquests you have not done. Their skill requirements, including those of every quest you must do first, are filled in together |
+| **Diaries** | The same for achievement diaries (filter by Easy, Medium, Hard or Elite) |
 | **Templates** | A ready-made plan: a base level for every skill, well-known quest unlocks (Barrows gloves, Song of the Elves, fairy rings, Ancient Magicks, Lunar spellbook, Piety and more), the quest cape, or every diary of a tier |
 | **Every skill to 99** | Ticks every skill that is not 99 yet and sets its goal to level 99 |
 
-You choose one quest, diary or template at a time, and it becomes your new progression plan: only the skills it needs
-stay ticked. Choosing another one replaces it.
+The quests and diaries you tick together become your new progression plan, for example Regicide and Lunar Diplomacy
+with a diary: only the skills they need stay ticked, each at the highest level one of them needs. A template, or
+**Every skill to 99**, is a plan on its own and replaces what you ticked.
 
 You can also start from the game: right-click a quest in the **quest list**, or an area in the **achievement diary
 tab**, and choose **Plan levels**. The New plan window opens with that quest or diary already chosen.
@@ -81,12 +82,17 @@ The parts below are shown top to bottom in this order at first. Drag a part's ti
 to put it somewhere else; an orange line shows where it goes. Right-click a title and choose **Reset panel order** to
 put them back. Clicking a title still folds the part.
 
-**Current plan** – your plan's name, at the top. Right-click it to **Rename plan**.
+**Current plan** – your plan's name, at the top. Right-click it to **Edit plan** or **Rename plan**.
+
+**Edit plan** (also in the **Plan menu**) opens your plan with its skills ticked: change a level or the method, tick a
+skill to add it, or untick one to take it out. What you reached stays, and so do your current goals unless their
+skill was taken out, moved to the other method, or now goes past the new level. The upcoming goals are made again
+from your levels now.
 
 **Overview** – in place of Plan progress (setting *Plan overview*):
 
 - **Compact** (the default): how much of the plan is done, three tiles with the levels gained, goals reached and skills
-  done, the time remaining, the next [checkpoint](#checkpoints) and the last thing you reached.
+  done, the training time left, the next [checkpoint](#checkpoints) and the last thing you reached.
 - **Extended**: also the start date, the next three checkpoints and the last three things you reached.
 - **Off**: the plain Plan progress below.
 
@@ -115,7 +121,7 @@ Right-click a goal for:
 
 **Plan progress** (with *Plan overview* Off; otherwise part of Overview) – how much of your whole plan is done, in
 **Levels** or **XP** (click to switch), and about how
-long the rest will take at your usual XP per hour. Skills you have not trained yet are named under it ("Not measured
+many hours of training the rest takes at your usual XP per hour (hours you play, not days on the calendar). Skills you have not trained yet are named under it ("Not measured
 yet"). The plugin remembers your XP per hour per skill between sessions (only the last 10 hours of training count, so
 it follows when you switch to a faster method).
 
@@ -175,7 +181,9 @@ off on its own (the fanfare with **Celebration sound**).
 **Plan menu** at the bottom of the panel:
 
 - **Save current plan** – keep your plan, with what is left of your current goals, under a name
-- **Saved plans** – **Use** a saved plan again (levels you already have are skipped) or **Delete** it
+- **Saved plans** – **Use** a saved plan again (levels you already have are skipped) or **Delete** it.
+  **Copy code** puts a code of the selected plan on the clipboard to share it: its levels, methods and quests, not your
+  progress. **Import code** saves a plan from such a code; its goals start at your own levels.
 
 You can keep up to 100 saved plans, with names of up to 50 characters.
 
@@ -188,6 +196,8 @@ Off by default. Turn on **Wise Old Man** in the settings to get a WOM tab with:
 - **XP gained per skill**: a chart of the XP gained in any skill over a day, week, month, 3 months or year, or the
   last number of days you choose (**Custom...**)
 - **Gained**: your overall XP gained per day, week, month and year
+- when the data was loaded, with a **Refresh** button (at most once every 15 seconds); data older than ten minutes
+  is loaded again when you open the tab
 - a button to open your profile on wiseoldman.net
 
 The data comes from [wiseoldman.net](https://wiseoldman.net). Your profile there is updated when you press Update on
@@ -208,7 +218,7 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 | Goals | Checkpoint focus | Off, Light or Strong: how often the next goal trains toward the next checkpoint (see above) |
 | Goals | Plan levels menu option | The Plan levels option in the quest list and achievement diary tab |
 | Panel | Plan overview | Off, Compact or Extended (see above) |
-| Panel | Show plan progress | Plan progress (with Plan overview Off), or the time remaining in Overview |
+| Panel | Show plan progress | Plan progress (with Plan overview Off), or the training time left in Overview |
 | Panel | Show skills in your plan / upcoming goals | Shows or hides that part |
 | Panel | Upcoming goals shown | How many upcoming goals each list shows before Show more |
 | Panel | Show History tab | Shows or hides the History tab |
@@ -232,6 +242,22 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
   (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Updates
+
+### 1.2.0
+
+New:
+
+- **Edit plan**: change levels, methods or skills of your plan without starting over; what you reached stays.
+- **Quests** and **Diaries** in the New plan window: tick several at once and plan for all of them together.
+- **Saved plans**: share a plan with **Copy code** and **Import code**.
+- WOM tab: when the data was loaded, and a **Refresh** button.
+- The time estimate is shown in hours of training ("Training left: 166 hours"), so it no longer reads as days on the
+  calendar.
+- The quest list says so when nothing matches your search.
+
+Fixed:
+
+- A goal card no longer cuts off a long value (such as "XP Gained: 260.5k"); it uses the short caption instead.
 
 ### 1.1.1
 

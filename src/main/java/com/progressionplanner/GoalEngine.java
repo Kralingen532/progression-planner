@@ -556,6 +556,91 @@ final class GoalEngine
 	}
 
 	/**
+	 * Changes the plan without starting over ("Edit plan"): the levels wanted and the training methods per skill.
+	 * A skill left out is taken out of the plan, unless its level is already reached (then it stays, as done). New
+	 * skills start at their level now. Open goals stay unless their skill was taken out, trains the other way now,
+	 * or goes past the new level; goals reached and the plan's history stay. The upcoming goals are made again
+	 * (with checkpoint focus when focus is given; mode is the focus they were made with, null when not known yet).
+	 */
+	void editPlan(Map<String, Integer> target, Map<String, String> method, String name, List<Plan.Focus> focus,
+		double chance, String mode, int maxStep, ProgressionPlannerConfig.Strategy strategy, java.util.Random random)
+	{
+		Plan current = plan;
+		if (current == null || current.complete() || target.isEmpty())
+		{
+			return;
+		}
+		Map<String, Integer> newTarget = new java.util.LinkedHashMap<>();
+		Map<String, String> newMethod = new java.util.LinkedHashMap<>();
+		for (Map.Entry<String, Integer> entry : current.target.entrySet())
+		{
+			Skill skill = Plan.skill(entry.getKey());
+			// A skill already done stays in the plan as done when it is not in the window any more
+			if (skill != null && !target.containsKey(entry.getKey())
+				&& Experience.getLevelForXp(skillXp.getOrDefault(skill, 0)) >= entry.getValue())
+			{
+				newTarget.put(entry.getKey(), entry.getValue());
+				newMethod.put(entry.getKey(), current.method.getOrDefault(entry.getKey(), Plan.ACTIVE));
+			}
+		}
+		for (Map.Entry<String, Integer> entry : target.entrySet())
+		{
+			if (Plan.skill(entry.getKey()) == null || !method.containsKey(entry.getKey()))
+			{
+				continue;
+			}
+			newTarget.put(entry.getKey(), Math.max(1, Math.min(99, entry.getValue())));
+			newMethod.put(entry.getKey(), Plan.AFK.equals(method.get(entry.getKey())) ? Plan.AFK : Plan.ACTIVE);
+		}
+		// Open goals that no longer fit the plan make way
+		for (Goal goal : goals)
+		{
+			if (!goal.isOpen() || goal.skill == null)
+			{
+				continue;
+			}
+			String key = goal.skill.name();
+			Integer wanted = newTarget.get(key);
+			if (wanted == null || !newMethod.get(key).equals(goal.method)
+				|| Experience.getLevelForXp(goal.targetXp) > wanted)
+			{
+				goals.remove(goal);
+			}
+		}
+		// Start levels: kept for skills that stay, the level now for new ones
+		Map<String, Integer> newStart = new java.util.LinkedHashMap<>();
+		for (String key : newTarget.keySet())
+		{
+			Integer start = current.start.get(key);
+			newStart.put(key, start != null ? start
+				: Experience.getLevelForXp(skillXp.getOrDefault(Plan.skill(key), 0)));
+		}
+		current.target = newTarget;
+		current.method = newMethod;
+		current.start = newStart;
+		if (name != null)
+		{
+			current.name = DataStore.cleanName(name);
+		}
+		Map<Skill, Integer> levels = new java.util.EnumMap<>(Skill.class);
+		for (Map.Entry<Skill, Integer> entry : skillXp.entrySet())
+		{
+			levels.put(entry.getKey(), Experience.getLevelForXp(Math.max(0, entry.getValue())));
+		}
+		for (Goal goal : goals)
+		{
+			if (goal.isOpen() && goal.skill != null)
+			{
+				levels.merge(goal.skill, Experience.getLevelForXp(goal.targetXp), Math::max);
+			}
+		}
+		current.refocus(focus == null ? List.of() : focus, chance, mode, levels, maxStep, strategy, random);
+		dirty = true;
+		fillSlots();
+		save();
+	}
+
+	/**
 	 * Trains a skill of the plan the other way from now on: Active becomes AFK or the other way round. Its upcoming
 	 * goals move to the other list in the same order, and an open goal of the skill goes back in front of that list
 	 * with what is left of it: it starts right away when that list has no open goal, otherwise it is next. The goal

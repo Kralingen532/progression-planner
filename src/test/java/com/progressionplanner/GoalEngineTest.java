@@ -701,4 +701,119 @@ public class GoalEngineTest
 		assertEquals(56, (int) reachedLevel.get("AGILITY"));
 		assertEquals("STRONG", store.plan.focus);
 	}
+
+	/**
+	 * Every level from each skill's level now (or its open goal's end) to the plan's level is in the queue, in order.
+	 */
+	private void assertQueueCovers(GoalEngine engine, Map<String, Integer> from)
+	{
+		Map<String, Integer> reached = new java.util.HashMap<>(from);
+		for (Plan.Step step : engine.plan().queue)
+		{
+			assertEquals(step.skill, (int) reached.get(step.skill), step.from);
+			assertEquals(engine.plan().method.get(step.skill), step.method);
+			reached.put(step.skill, step.to);
+		}
+		for (Map.Entry<String, Integer> entry : engine.plan().target.entrySet())
+		{
+			assertEquals(entry.getKey(), entry.getValue(), reached.getOrDefault(entry.getKey(), entry.getValue()));
+		}
+	}
+
+	private static Map<String, Integer> levels(Object... pairs)
+	{
+		Map<String, Integer> map = new java.util.LinkedHashMap<>();
+		for (int i = 0; i < pairs.length; i += 2)
+		{
+			map.put(((Skill) pairs[i]).name(), (Integer) pairs[i + 1]);
+		}
+		return map;
+	}
+
+	private static Map<String, String> ways(Object... pairs)
+	{
+		Map<String, String> map = new java.util.LinkedHashMap<>();
+		for (int i = 0; i < pairs.length; i += 2)
+		{
+			map.put(((Skill) pairs[i]).name(), (String) pairs[i + 1]);
+		}
+		return map;
+	}
+
+	@Test
+	public void editPlanRaisesALevelAndAddsASkillKeepingTheOpenGoals()
+	{
+		want(Skill.AGILITY, 40, 50, Plan.ACTIVE);
+		want(Skill.MINING, 30, 40, Plan.AFK);
+		skillXp.put(Skill.COOKING, xp(20));
+		GoalEngine engine = engine();
+		engine.setSynced(true);
+		engine.setPlan(plan(3));
+		Goal active = engine.active(Plan.ACTIVE);
+		Goal afk = engine.active(Plan.AFK);
+		engine.editPlan(levels(Skill.AGILITY, 60, Skill.MINING, 40, Skill.COOKING, 35),
+			ways(Skill.AGILITY, Plan.ACTIVE, Skill.MINING, Plan.AFK, Skill.COOKING, Plan.ACTIVE), "Edited",
+			List.of(), 0, null, 3, ProgressionPlannerConfig.Strategy.RANDOM, new Random(1));
+		assertEquals(active.id, engine.active(Plan.ACTIVE).id);
+		assertEquals(afk.id, engine.active(Plan.AFK).id);
+		assertEquals(60, (int) engine.plan().target.get("AGILITY"));
+		assertEquals(20, (int) engine.plan().start.get("COOKING"));
+		assertEquals(40, (int) engine.plan().start.get("AGILITY"));
+		assertEquals("Edited", engine.plan().name);
+		Map<String, Integer> from = levels(Skill.AGILITY, 40, Skill.MINING, 30, Skill.COOKING, 20);
+		from.put(active.skill.name(), Experience.getLevelForXp(active.targetXp));
+		from.put(afk.skill.name(), Experience.getLevelForXp(afk.targetXp));
+		assertQueueCovers(engine, from);
+	}
+
+	@Test
+	public void editPlanTakesOutASkillButKeepsOneThatIsDone()
+	{
+		want(Skill.AGILITY, 40, 45, Plan.ACTIVE);
+		want(Skill.HERBLORE, 30, 50, Plan.ACTIVE);
+		want(Skill.MINING, 30, 40, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.setSynced(true);
+		engine.setPlan(plan(99));
+		// Reach Agility completely, then edit the plan without it and without Mining
+		while (engine.active(Plan.ACTIVE) != null && engine.active(Plan.ACTIVE).skill == Skill.AGILITY)
+		{
+			reach(engine, engine.active(Plan.ACTIVE));
+		}
+		if (Experience.getLevelForXp(skillXp.get(Skill.AGILITY)) < 45)
+		{
+			skillXp.put(Skill.AGILITY, xp(45));
+			engine.onXp(Skill.AGILITY, xp(45));
+		}
+		engine.editPlan(levels(Skill.HERBLORE, 50), ways(Skill.HERBLORE, Plan.ACTIVE), null, List.of(), 0, null, 99,
+			ProgressionPlannerConfig.Strategy.RANDOM, new Random(1));
+		assertTrue(engine.plan().target.containsKey("AGILITY"));
+		assertFalse(engine.plan().target.containsKey("MINING"));
+		assertNull(engine.active(Plan.AFK));
+		for (Plan.Step step : engine.plan().queue)
+		{
+			assertEquals("HERBLORE", step.skill);
+		}
+	}
+
+	@Test
+	public void editPlanMovesASkillToTheOtherMethodAndLowersALevel()
+	{
+		want(Skill.AGILITY, 40, 60, Plan.ACTIVE);
+		want(Skill.MINING, 30, 60, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.setSynced(true);
+		engine.setPlan(plan(99));
+		assertEquals(Skill.AGILITY, engine.active(Plan.ACTIVE).skill);
+		// Agility to AFK, Mining lowered to 31: both open goals make way
+		engine.editPlan(levels(Skill.AGILITY, 60, Skill.MINING, 31), ways(Skill.AGILITY, Plan.AFK, Skill.MINING, Plan.AFK),
+			null, List.of(), 0, null, 99, ProgressionPlannerConfig.Strategy.RANDOM, new Random(1));
+		assertNull(engine.active(Plan.ACTIVE));
+		Goal afk = engine.active(Plan.AFK);
+		assertNotNull(afk);
+		assertTrue(Experience.getLevelForXp(afk.targetXp) <= (afk.skill == Skill.MINING ? 31 : 60));
+		Map<String, Integer> from = levels(Skill.AGILITY, 40, Skill.MINING, 30);
+		from.put(afk.skill.name(), Experience.getLevelForXp(afk.targetXp));
+		assertQueueCovers(engine, from);
+	}
 }

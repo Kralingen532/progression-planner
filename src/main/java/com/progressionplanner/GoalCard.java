@@ -194,7 +194,7 @@ final class GoalCard
 		static int split(int width, int leftWidth, int leftShortWidth, int rightWidth, int rightShortWidth)
 		{
 			int half = (width + GAP) / 2;
-			if (rightWidth <= width - half)
+			if (rightWidth <= width - half && leftWidth + GAP <= half)
 			{
 				return half;
 			}

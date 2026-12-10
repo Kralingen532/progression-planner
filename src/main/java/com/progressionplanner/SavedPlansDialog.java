@@ -23,7 +23,8 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 
 /**
- * The "Saved plans" window: save the current plan under a name, use a saved plan again, or delete one.
+ * The "Saved plans" window: save the current plan under a name, use a saved plan again, or delete one. Share a plan
+ * with a code: "Copy code" puts it on the clipboard, "Import code" saves a plan from a code someone gave you.
  */
 final class SavedPlansDialog
 {
@@ -98,9 +99,69 @@ final class SavedPlansDialog
 			}
 		});
 
+		JButton copy = new JButton("Copy code");
+		copy.setToolTipText("Copy a code of this plan to share it: its levels, methods and quests, not your progress");
+		copy.addActionListener(e ->
+		{
+			DataStore.SavedPlan entry = selected(list, entries);
+			if (entry == null)
+			{
+				JOptionPane.showMessageDialog(dialog, "Pick a saved plan first.", "Copy code",
+					JOptionPane.INFORMATION_MESSAGE);
+				return;
+			}
+			java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+				.setContents(new java.awt.datatransfer.StringSelection(plugin.shareCode(entry.plan)), null);
+			details.setText("Code of \"" + entry.name + "\" copied. Paste it to share the plan.");
+		});
+
+		JButton importCode = new JButton("Import code");
+		importCode.setToolTipText("Save a plan from a code someone shared; its goals start at your own levels");
+		importCode.addActionListener(e ->
+		{
+			if (data.skillXp.isEmpty())
+			{
+				JOptionPane.showMessageDialog(dialog, "Log in first, so the plan can start at your levels.",
+					"Import code", JOptionPane.INFORMATION_MESSAGE);
+				return;
+			}
+			String code = JOptionPane.showInputDialog(dialog, "Paste the plan code:", "Import code",
+				JOptionPane.PLAIN_MESSAGE);
+			if (code == null || code.isBlank())
+			{
+				return;
+			}
+			Plan shared = plugin.readShareCode(code);
+			if (shared == null)
+			{
+				JOptionPane.showMessageDialog(dialog, "That is not a plan code.", "Import code",
+					JOptionPane.WARNING_MESSAGE);
+				return;
+			}
+			String name = Ui.askName(dialog, "Import code", shared.name);
+			if (name == null || name.isEmpty())
+			{
+				return;
+			}
+			plugin.importSharedPlan(name, shared, saved ->
+			{
+				if (!saved)
+				{
+					fullMessage(dialog);
+				}
+				refresh.run();
+				if (saved)
+				{
+					details.setText("\"" + DataStore.cleanName(name) + "\" saved. Pick it and press Use to start it.");
+				}
+			});
+		});
+
 		JPanel buttons = new JPanel(new GridLayout(0, 2, 6, 6));
 		buttons.add(save);
 		buttons.add(use);
+		buttons.add(copy);
+		buttons.add(importCode);
 		buttons.add(delete);
 		JButton close = new JButton("Close");
 		close.addActionListener(e -> dialog.dispose());

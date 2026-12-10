@@ -20,11 +20,11 @@ public class GoalsViewTest
 		assertEquals("3 hours", GoalsView.duration(3 + 1 / 3.0));
 		assertEquals("17 hours", GoalsView.duration(17));
 		// 23 hours 40 minutes is about a day
-		assertEquals("1 day", GoalsView.duration(23 + 2 / 3.0));
-		assertEquals("1 day", GoalsView.duration(24));
-		assertEquals("3 days", GoalsView.duration(76));
-		assertEquals("7 days", GoalsView.duration(6 * 24 + 19));
-		assertEquals("415 days", GoalsView.duration(9962));
+		assertEquals("24 hours", GoalsView.duration(23 + 2 / 3.0));
+		assertEquals("24 hours", GoalsView.duration(24));
+		assertEquals("76 hours", GoalsView.duration(76));
+		assertEquals("163 hours", GoalsView.duration(6 * 24 + 19));
+		assertEquals("9.9k hours", GoalsView.duration(9962));
 	}
 
 	@Test
@@ -56,6 +56,10 @@ public class GoalsViewTest
 		assertEquals(170 - 90, GoalCard.Columns.split(170, 75, 60, 120, 90));
 		// Very narrow: the left keeps its short text, the right gets the rest
 		assertEquals(54, GoalCard.Columns.split(120, 65, 50, 105, 80));
+		// The right column fits in its half but the left does not: the left column gets the room it needs
+		assertEquals(170 - 70, GoalCard.Columns.split(170, 95, 70, 70, 50));
+		// Neither fits side by side in full: the left column uses its short caption ("Gained:") in half the width
+		assertEquals(87, GoalCard.Columns.split(170, 100, 80, 85, 65));
 	}
 
 	@Test

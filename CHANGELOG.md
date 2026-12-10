@@ -10,6 +10,29 @@ Ideas for a later version. Nothing here is promised.
 - Goals past level 99 and XP goals: virtual levels up to 126, XP goals up to 200M, and goals as an amount of XP
   ("gain 300k Attack XP").
 
+## 1.2.0 (not released yet)
+
+### New
+
+- Edit plan (Plan menu, or right-click the plan's name): change the level or method of a skill, add a skill or take
+  one out, and rename the plan, without starting over. Goals you reached and the history stay; current goals stay
+  unless their skill was taken out, moved to the other method or now goes past the new level. The upcoming goals are
+  made again from your levels now (with checkpoint focus in a quest or diary plan).
+- New plan: Quests and Diaries let you tick several at once; their levels, and those of the quests before them, are
+  filled in together (the highest level needed per skill), and they are all checkpoints of the plan. The window shows
+  what is ticked, and says so when nothing matches the search.
+- Saved plans: Copy code and Import code, to share a plan. The code holds the plan's name, levels, methods and quests,
+  not your levels or progress; an imported plan starts at your own levels.
+- WOM tab: "Loaded today, 22:15" with a Refresh button (at most once every 15 seconds).
+- The plan's time estimate is in hours of training ("Training left: 166 hours"; "About 166 hours of training left"),
+  never in days, so it does not read as days on the calendar.
+- The one-time chat message after updating now says 1.2.
+
+### Fixes
+
+- A goal card cut off a long value when the right column fitted but the left did not ("XP Gained: 260.5" for
+  260.5k). The left column now gets the room it needs, or uses its short caption ("Gained:").
+
 ## 1.1.1 (2026-12-09)
 
 ### Fixes

@@ -148,8 +148,7 @@ final class Plan
 	/**
 	 * Puts the steps still to come in a new order, leaning toward the checkpoints: with this chance the next goal is a
 	 * skill the first checkpoint not yet reached still needs (ending at the level it needs), otherwise another skill of
-	 * the plan. Each method starts where its steps start now; "levels" are the levels when the open goals are
-	 * reached. With no focus (or chance 0) the order is the plain skill order again.
+	 * the plan. Every skill starts at its level in "levels": the levels when the open goals are reached. With no focus (or chance 0) the order is the plain skill order again.
 	 */
 	void refocus(List<Focus> focusOrder, double chance, String mode, Map<Skill, Integer> levels, int maxStep,
 		ProgressionPlannerConfig.Strategy strategy, Random random)
@@ -157,25 +156,21 @@ final class Plan
 		List<Step> rebuilt = new ArrayList<>();
 		for (String method : METHODS)
 		{
+			// Every skill of the plan starts at its level now (after the open goals): the queue always holds every
+			// level from there to the plan's level
 			Map<String, Integer> from = new LinkedHashMap<>();
-			for (Step step : queue)
+			for (Map.Entry<String, String> entry : this.method.entrySet())
 			{
-				if (method.equals(step.method) && plan(step))
+				Skill skill = skill(entry.getKey());
+				if (skill != null && method.equals(entry.getValue()) && target.containsKey(entry.getKey()))
 				{
-					int have = levels.getOrDefault(step.skill(), 1);
-					int start = Math.max(have, step.from);
-					from.merge(step.skill, start, Math::min);
+					from.put(entry.getKey(), levels.getOrDefault(skill, 1));
 				}
 			}
 			rebuilt.addAll(steps(this, method, from, levels, Math.max(0, maxStep), strategy, random, focusOrder, chance));
 		}
 		queue = rebuilt;
 		focus = mode;
-	}
-
-	private boolean plan(Step step)
-	{
-		return step.skill() != null && target.containsKey(step.skill);
 	}
 
 	/**

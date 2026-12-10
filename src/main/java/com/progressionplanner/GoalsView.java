@@ -446,16 +446,40 @@ final class GoalsView
 	}
 
 	/**
-	 * The plan's name in orange; right-click to rename it.
+	 * The Edit plan window, filled in with the current plan.
+	 */
+	void openEditDialog(Component parent, PanelData data)
+	{
+		if (data.plan == null || data.planComplete)
+		{
+			return;
+		}
+		plugin.loadProgress(progress ->
+		{
+			PlanDialog.Result result = PlanDialog.edit(parent, data, icons, progress);
+			if (result != null)
+			{
+				plugin.editPlan(result.targets, result.methods, result.name);
+			}
+		});
+	}
+
+	/**
+	 * The plan's name in orange; right-click to edit or rename it.
 	 */
 	private JPanel nameCard(PanelData data)
 	{
 		JPanel card = Ui.card(Ui.plainLabel(data.plan.displayName(), Font.BOLD, 0f, ColorScheme.BRAND_ORANGE,
 			SwingConstants.CENTER));
-		card.setToolTipText("Right-click to rename your plan");
+		card.setToolTipText("Right-click to edit or rename your plan");
 		Ui.attachPopupDeep(card, () ->
 		{
 			JPopupMenu menu = new JPopupMenu();
+			if (!data.planComplete)
+			{
+				menu.add(item("Edit plan", "Change levels, methods or skills; what you reached stays",
+					() -> openEditDialog(card, data)));
+			}
 			menu.add(item("Rename plan", "Give your plan another name", () ->
 			{
 				String name = Ui.askName(card, "Rename plan", data.plan.name);
@@ -689,7 +713,8 @@ final class GoalsView
 		}
 
 		/**
-		 * "About 7 days left", or "About 7 days for 4 of 13 skills"; null when no time is known.
+		 * "About 166 hours of training left", or "About 166 training hours for 4 of 13 skills"; null when no time is
+		 * known.
 		 */
 		String timeText()
 		{
@@ -698,7 +723,8 @@ final class GoalsView
 				return null;
 			}
 			String time = "About " + duration(hours);
-			return unknown.isEmpty() ? time + " left" : time + " for " + measured + " of " + (measured + unknown.size())
+			return unknown.isEmpty() ? time + " of training left"
+				: time.replace(" hour", " training hour") + " for " + measured + " of " + (measured + unknown.size())
 				+ " skills";
 		}
 
@@ -872,7 +898,7 @@ final class GoalsView
 		card.add(modeSwitch(data));
 
 		// What is done in three small tiles side by side, then the time in a framed box under them
-		// Compact: the tiles and the time remaining; Extended adds the start date and how many skills the time counts
+		// Compact: the tiles and the training time left; Extended adds the start date and how many skills the time counts
 		JPanel tiles = new JPanel(new GridLayout(1, 3, 4, 0));
 		tiles.setOpaque(false);
 		tiles.add(tile(OverviewIcons.LEVELS, "Levels", "+" + gained));
@@ -887,7 +913,7 @@ final class GoalsView
 		}
 		if (data.showPlanProgress)
 		{
-			JPanel time = fact(OverviewIcons.TIME, "Time remaining",
+			JPanel time = fact(OverviewIcons.TIME, "Training left",
 				estimate.hours > 0 ? duration(estimate.hours) : "not known yet");
 			if (!extended && estimate.unknownText() != null)
 			{
@@ -1183,13 +1209,13 @@ final class GoalsView
 				return rounded + " min";
 			}
 		}
+		// Hours of training, never days: "2 days" would read as two days on the calendar
 		long wholeHours = Math.max(1, Math.round(hours));
-		if (wholeHours < 24)
+		if (wholeHours == 1)
 		{
-			return wholeHours + (wholeHours == 1 ? " hour" : " hours");
+			return "1 hour";
 		}
-		long days = Math.max(1, Math.round(hours / 24));
-		return days + (days == 1 ? " day" : " days");
+		return (wholeHours < 1_000 ? String.valueOf(wholeHours) : Ui.shortNumber(wholeHours)) + " hours";
 	}
 
 	// ------------------------------------------------------------------ upcoming goals

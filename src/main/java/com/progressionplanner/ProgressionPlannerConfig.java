@@ -362,7 +362,7 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "planOverview",
 		name = "Plan overview",
 		description = "What the top of the Plan tab shows. Compact: progress, levels gained, goals reached, skills "
-			+ "done, the time remaining, the next checkpoint and the last thing reached. Extended: also the "
+			+ "done, the training time left, the next checkpoint and the last thing reached. Extended: also the "
 			+ "start date, three checkpoints and three things reached. Off: the plain Plan progress part.",
 		position = -1,
 		section = goalsTabSection
@@ -376,7 +376,7 @@ public interface ProgressionPlannerConfig extends Config
 		keyName = "showPlanProgress",
 		name = "Show plan progress",
 		description = "With Plan overview Off: the Plan progress part (how much of the plan is done and about how long "
-			+ "the rest takes). With Compact or Extended: the time remaining in Overview.",
+			+ "the rest takes). With Compact or Extended: the training time left in Overview.",
 		position = 0,
 		section = goalsTabSection
 	)

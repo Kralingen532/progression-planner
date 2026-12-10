@@ -82,7 +82,15 @@ final class WomController
 	}
 
 	/**
-	 * The WOM tab was opened: data older than ten minutes is loaded again (there is no refresh button).
+	 * The Refresh button: loads the data again now (at most once every 15 seconds, see refresh).
+	 */
+	void refreshNow()
+	{
+		clientThread.invokeLater(this::refresh);
+	}
+
+	/**
+	 * The WOM tab was opened: data older than ten minutes is loaded again.
 	 */
 	void tabOpened()
 	{

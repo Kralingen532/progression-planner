@@ -3,6 +3,7 @@ package com.progressionplanner;
 import com.google.gson.Gson;
 import com.google.inject.Provides;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -12,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import javax.inject.Inject;
+import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
@@ -68,8 +70,8 @@ public class ProgressionPlannerPlugin extends Plugin
 	static final String DISPLAY_NAME = "Progression Planner";
 	// The version the one-time "updated" message in the chat is about: shown once per new 1.x version, not for fixes
 	// such as 1.1.1 (change it together with UPDATE_MESSAGE)
-	static final String VERSION = "1.1";
-	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.1 with new features and fixes. "
+	static final String VERSION = "1.2";
+	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.2 with new features and fixes. "
 		+ "See its support page for what changed.";
 
 	// Never rename this: all saved goals and settings are stored under this group
@@ -789,6 +791,52 @@ public class ProgressionPlannerPlugin extends Plugin
 	}
 
 	/**
+	 * Changes the current plan ("Edit plan"), keeping what was reached (see GoalEngine.editPlan). In a quest or diary
+	 * plan the upcoming goals get checkpoint focus again when your quests are known; otherwise at the next login.
+	 */
+	void editPlan(Map<Skill, Integer> targets, Map<Skill, String> methods, String name)
+	{
+		onClientThread(() ->
+		{
+			Plan plan = goals.plan();
+			if (plan == null || plan.complete())
+			{
+				return;
+			}
+			Map<String, Integer> target = new LinkedHashMap<>();
+			Map<String, String> method = new LinkedHashMap<>();
+			targets.forEach((skill, level) -> target.put(skill.name(), level));
+			methods.forEach((skill, way) -> method.put(skill.name(), way));
+			ProgressionPlannerConfig.CheckpointFocus wanted = config.checkpointFocus();
+			List<Plan.Focus> focus = List.of();
+			double chance = 0;
+			String mode = plan.focus;
+			if (plan.sources != null && !plan.sources.isEmpty())
+			{
+				if (wanted == ProgressionPlannerConfig.CheckpointFocus.OFF)
+				{
+					mode = wanted.name();
+				}
+				else if (client.getGameState() == GameState.LOGGED_IN && planProgress != null)
+				{
+					focus = Checkpoints.focus(checkpoints(plan), player());
+					chance = wanted.chance();
+					mode = wanted.name();
+				}
+				else
+				{
+					// Not known yet: refocus puts them in order at the next login
+					mode = null;
+				}
+			}
+			goals.editPlan(target, method, name, focus, chance, mode, maxStep(), config.strategy(), new Random());
+			levelsMet = null;
+			checkLevelsReady();
+			refreshPanel();
+		});
+	}
+
+	/**
 	 * Gives the current plan another name (shown at the top of the Plan tab).
 	 */
 	void renamePlan(String name)
@@ -910,6 +958,66 @@ public class ProgressionPlannerPlugin extends Plugin
 		return store.putSavedPlan(name, plan);
 	}
 
+	/**
+	 * A code to share a plan: only its name, levels, methods and quests or diaries (not your levels or progress).
+	 */
+	String shareCode(Plan plan)
+	{
+		Plan shared = new Plan();
+		shared.name = plan.name;
+		shared.target.putAll(plan.target);
+		shared.method.putAll(plan.method);
+		shared.sources.addAll(plan.sources == null ? List.of() : plan.sources);
+		return store.toCode(shared);
+	}
+
+	/**
+	 * The plan in a shared code, or null when it is not a plan code. Quests and diaries this version does not know
+	 * are left out.
+	 */
+	Plan readShareCode(String code)
+	{
+		Plan plan = store == null ? null : store.fromCode(code);
+		if (plan == null || plan.target.isEmpty())
+		{
+			return null;
+		}
+		if (plan.sources == null)
+		{
+			plan.sources = new ArrayList<>();
+		}
+		plan.sources.removeIf(key -> key == null || Requirements.get(key) == null);
+		return plan;
+	}
+
+	/**
+	 * Saves a shared plan under a name, made again from your own levels: its goals start at your levels now. False
+	 * when the saved plans are full.
+	 */
+	void importSharedPlan(String name, Plan shared, Consumer<Boolean> done)
+	{
+		onClientThread(() ->
+		{
+			Map<Skill, Integer> targets = new java.util.EnumMap<>(Skill.class);
+			Map<Skill, String> methods = new java.util.EnumMap<>(Skill.class);
+			shared.target.forEach((key, level) ->
+			{
+				Skill skill = Plan.skill(key);
+				if (skill != null)
+				{
+					targets.put(skill, level);
+					methods.put(skill, Plan.AFK.equals(shared.method.get(key)) ? Plan.AFK : Plan.ACTIVE);
+				}
+			});
+			Plan plan = Plan.of(targets, methods, skillXp, maxStep(), config.strategy(), new Random(),
+				System.currentTimeMillis());
+			plan.name = name;
+			plan.sources = new ArrayList<>(shared.sources);
+			boolean saved = addSavedPlan(name, plan);
+			SwingUtilities.invokeLater(() -> done.accept(saved));
+		});
+	}
+
 	void deleteSavedPlan(String name)
 	{
 		store.deleteSavedPlan(name);
@@ -946,6 +1054,11 @@ public class ProgressionPlannerPlugin extends Plugin
 	void womTabOpened()
 	{
 		wom.tabOpened();
+	}
+
+	void refreshWiseOldMan()
+	{
+		wom.refreshNow();
 	}
 
 	void openWiseOldMan()

@@ -86,10 +86,25 @@ final class PlanDialog
 	static Result show(Component parent, PanelData data, SkillIconManager icons, Requirements.Progress progress,
 		Requirements.Item preset, Start start)
 	{
+		return show(parent, data, icons, progress, preset, start, false);
+	}
+
+	/**
+	 * The same window as "Edit plan": filled in with the current plan (its skills ticked, with their levels and
+	 * methods) and without the Quests, Diaries and Templates buttons. Null when cancelled.
+	 */
+	static Result edit(Component parent, PanelData data, SkillIconManager icons, Requirements.Progress progress)
+	{
+		return show(parent, data, icons, progress, null, Start.NONE, true);
+	}
+
+	private static Result show(Component parent, PanelData data, SkillIconManager icons,
+		Requirements.Progress progress, Requirements.Item preset, Start start, boolean edit)
+	{
 		// A new plan starts empty; only the Active / AFK choice per skill of the last plan is kept
 		Map<Skill, String> methods = data.plan == null || data.planComplete
 			? new EnumMap<>(Skill.class) : data.plan.methods();
-		String title = "New plan";
+		String title = edit ? "Edit plan" : "New plan";
 
 		Map<Skill, JCheckBox> ticks = new EnumMap<>(Skill.class);
 		Map<Skill, JSpinner> levels = new EnumMap<>(Skill.class);
@@ -188,10 +203,13 @@ final class PlanDialog
 		GridBagConstraints q = new GridBagConstraints();
 		q.anchor = GridBagConstraints.WEST;
 
-		// Quests, Diaries and Templates: one at a time, and it is the whole goal. Choosing one unticks every skill and
-		// then ticks only the skills it needs, so nothing of an earlier choice, plan or "Every skill to 99" stays.
+		// Quests and Diaries go together: the quests and diaries ticked in both windows are the goal. Templates and
+		// "Every skill to 99" are a goal on their own. Every choice unticks every skill and then ticks only the skills
+		// needed, so nothing of an earlier choice, plan or "Every skill to 99" stays.
 		String[] chosenName = {null};
-		String[] chosenKey = {null};
+		// The quests and the diaries ticked, in the order ticked
+		List<Requirements.Item> chosenQuests = new ArrayList<>();
+		List<Requirements.Item> chosenDiaries = new ArrayList<>();
 		// The quests and diaries chosen, for the checkpoints
 		List<String> chosenSources = new ArrayList<>();
 		JLabel forWhat = new JLabel(" ");
@@ -222,17 +240,30 @@ final class PlanDialog
 			boolean diaries = button == diaryButton;
 			button.addActionListener(e ->
 			{
-				Requirements.Item item = QuestChooser.show(button, progress, chosenKey[0], diaries,
+				List<Requirements.Item> own = diaries ? chosenDiaries : chosenQuests;
+				java.util.Set<String> keys = new java.util.HashSet<>();
+				own.forEach(item -> keys.add(item.key));
+				List<Requirements.Item> ticked = QuestChooser.show(button, progress, keys, diaries,
 					one -> Requirements.needsLevels(List.of(one), progress, data.questBoosts, data.skillXp));
-				if (item == null)
+				if (ticked == null)
 				{
 					return;
 				}
-				chosenKey[0] = item.key;
-				chosenName[0] = item.name();
+				own.clear();
+				own.addAll(ticked);
+				List<Requirements.Item> all = new ArrayList<>(chosenQuests);
+				all.addAll(chosenDiaries);
 				chosenSources.clear();
-				chosenSources.add(item.key);
-				choose.accept(Requirements.levels(List.of(item), progress, data.questBoosts));
+				all.forEach(item -> chosenSources.add(item.key));
+				if (all.isEmpty())
+				{
+					chosenName[0] = null;
+					choose.accept(Map.of());
+					forWhat.setText(" ");
+					return;
+				}
+				chosenName[0] = names(all);
+				choose.accept(Requirements.levels(all, progress, data.questBoosts));
 			});
 		}
 		JButton templateButton = new JButton("Templates");
@@ -245,7 +276,8 @@ final class PlanDialog
 			baseFirst[0] = false;
 			if (choice != null)
 			{
-				chosenKey[0] = null;
+				chosenQuests.clear();
+				chosenDiaries.clear();
 				chosenName[0] = String.join(", ", choice.names);
 				chosenSources.clear();
 				chosenSources.addAll(choice.sources);
@@ -256,7 +288,8 @@ final class PlanDialog
 		JButton all99 = new JButton("Every skill to 99");
 		all99.addActionListener(e ->
 		{
-			chosenKey[0] = null;
+			chosenQuests.clear();
+			chosenDiaries.clear();
 			chosenSources.clear();
 			suggestName.accept("Every skill to 99");
 			ticks.forEach((skill, tick) ->
@@ -293,15 +326,43 @@ final class PlanDialog
 		// Opened from "Plan levels" in the quest list or diary tab: that quest or diary is already chosen
 		if (preset != null)
 		{
-			chosenKey[0] = preset.key;
+			(preset.isDiary() ? chosenDiaries : chosenQuests).add(preset);
 			chosenName[0] = preset.name();
 			chosenSources.clear();
 			chosenSources.add(preset.key);
 			choose.accept(Requirements.levels(List.of(preset), progress, data.questBoosts));
 		}
 
+		if (edit)
+		{
+			// Only the skills and the name: Quests, Diaries and Templates would start a whole new goal
+			for (Component part : quick.getComponents())
+			{
+				part.setVisible(part == naming);
+			}
+			nameField.setText(data.plan.name == null ? "" : data.plan.name);
+			Map<Skill, Integer> wanted = data.plan.targets();
+			wanted.forEach((skill, level) ->
+			{
+				JCheckBox tick = ticks.get(skill);
+				Integer xp = data.skillXp.get(skill);
+				if (tick == null || xp == null || level <= Experience.getLevelForXp(xp))
+				{
+					// Done already (or level 99): it stays in the plan as done
+					return;
+				}
+				tick.setSelected(true);
+				levels.get(skill).setValue(Math.min(99, level));
+				levels.get(skill).setEnabled(true);
+				ways.get(skill).setEnabled(true);
+			});
+		}
+
 		JPanel content = new JPanel(new BorderLayout(0, 8));
-		JLabel intro = new JLabel("<html>1. Tick the skills you want a goal for.<br>2. Choose the level and whether "
+		JLabel intro = new JLabel(edit
+			? "<html>Change the level or the method of a skill, tick a skill to add it, or untick one to take it out."
+				+ "<br>Goals you reached stay; the upcoming goals are made again from your levels now.</html>"
+			: "<html>1. Tick the skills you want a goal for.<br>2. Choose the level and whether "
 				+ "you train it actively or AFK.<br>The plugin cuts it into small goals: one active goal and one AFK goal "
 				+ "at a time, the rest comes after.</html>");
 		JPanel top = new JPanel(new BorderLayout(0, 6));
@@ -380,5 +441,23 @@ final class PlanDialog
 			added++;
 		}
 		return added;
+	}
+
+	/**
+	 * The name for quests and diaries chosen together: "Regicide", "Regicide, Lunar Diplomacy", or with more than two
+	 * "Regicide, Lunar Diplomacy + 2 more".
+	 */
+	static String names(List<Requirements.Item> items)
+	{
+		List<String> names = new ArrayList<>();
+		for (Requirements.Item item : items)
+		{
+			names.add(item.name());
+		}
+		if (names.size() <= 2)
+		{
+			return String.join(", ", names);
+		}
+		return names.get(0) + ", " + names.get(1) + " + " + (names.size() - 2) + " more";
 	}
 }

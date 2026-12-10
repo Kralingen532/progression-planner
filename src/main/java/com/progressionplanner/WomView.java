@@ -120,7 +120,38 @@ final class WomView
 					: " (" + wom.build + ")"))),
 			Ui.columns(
 				Ui.tile("EHP", String.format(EN, "%.0f h", wom.ehp)),
-				Ui.tile("Time to max", wom.ttm > 0 ? String.format(EN, "%.0f h", wom.ttm) : "Maxed"))));
+				Ui.tile("Time to max", wom.ttm > 0 ? String.format(EN, "%.0f h", wom.ttm) : "Maxed")),
+			loadedRow(wom.fetchedAt)));
+	}
+
+	/**
+	 * When this data was loaded from wiseoldman.net ("Loaded today, 22:15"), with a button to load it again.
+	 */
+	private JPanel loadedRow(long fetchedAt)
+	{
+		JPanel row = new JPanel(new BorderLayout(6, 0));
+		row.setOpaque(false);
+		row.add(Ui.label("Loaded " + loadedText(fetchedAt, System.currentTimeMillis()), Font.PLAIN, -1.5f, Ui.DIM,
+			SwingConstants.LEFT), BorderLayout.CENTER);
+		javax.swing.JButton refresh = Ui.button("Refresh", plugin::refreshWiseOldMan);
+		refresh.setToolTipText("Load your data from wiseoldman.net again (at most once every 15 seconds)");
+		row.add(refresh, BorderLayout.EAST);
+		return row;
+	}
+
+	/**
+	 * "today, 22:15", or "Dec 8, 22:15" for an earlier day.
+	 */
+	static String loadedText(long fetchedAt, long now)
+	{
+		ZonedDateTime at = Instant.ofEpochMilli(fetchedAt).atZone(ZoneId.systemDefault());
+		ZonedDateTime today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault());
+		String time = String.format(EN, "%02d:%02d", at.getHour(), at.getMinute());
+		if (at.toLocalDate().equals(today.toLocalDate()))
+		{
+			return "today, " + time;
+		}
+		return at.getMonth().getDisplayName(TextStyle.SHORT, EN) + " " + at.getDayOfMonth() + ", " + time;
 	}
 
 	// ------------------------------------------------------------------ nearest 99s
