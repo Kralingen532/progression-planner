@@ -10,7 +10,30 @@ Ideas for a later version. Nothing here is promised.
 - Goals past level 99 and XP goals: virtual levels up to 126, XP goals up to 200M, and goals as an amount of XP
   ("gain 300k Attack XP").
 
-## 1.2.0 (not released yet)
+## 1.1.0 (not released yet)
+
+### Fixes
+
+- A goal card cut off a long value when the right column fitted but the left did not ("XP Gained: 260.5" for
+  260.5k). The left column now gets the room it needs, or uses its short caption ("Gained:").
+- A quest that must be finished before another no longer counts as done once it is started. Only quests that just
+  have to be started (such as Desert Treasure I for Curse of the Empty Lord) count as done when started, so the levels
+  of a started but unfinished quest stay in the plan and the checkpoints.
+- WOM tab: when you switch accounts while Wise Old Man data is still loading, the new account's data is loaded right
+  after. Data that arrives after Wise Old Man was switched off is no longer kept.
+- Saving when RuneLite closes or the plugin is turned off now happens on the client thread, never at the same moment
+  as a game tick changes the goals.
+- The quest data tool writes the Quest Helper commit it used into the data, and can make the same data again from
+  that commit.
+- Clearer setting descriptions, saying what each one does. Shorter names for the goal card labels (Top left, Top
+  right, Bottom left, Bottom right, Bar label) and the on-screen lines (Top line, Bottom line), so they are no longer
+  cut off. The settings themselves did not change.
+- The Quests and Diaries windows are small again: a short explanation that wraps, a narrower list and the search field
+  ready to type in.
+- Goal cards: an info label that is too wide for its spot (such as "Actions left: 32.0k") is no longer cut off. The
+  right column moves left when it needs the room, and uses a shorter caption ("Act. left:") when even that is not
+  enough.
+- Plan progress: the time estimate is rounded, so it no longer changes all the time.
 
 ### New
 
@@ -26,38 +49,6 @@ Ideas for a later version. Nothing here is promised.
 - WOM tab: "Loaded today, 22:15" with a Refresh button (at most once every 15 seconds).
 - The plan's time estimate is in hours of training ("Training left: 166 hours"; "About 166 hours of training left"),
   never in days, so it does not read as days on the calendar.
-
-### Fixes
-
-- A goal card cut off a long value when the right column fitted but the left did not ("XP Gained: 260.5" for
-  260.5k). The left column now gets the room it needs, or uses its short caption ("Gained:").
-- A quest that must be finished before another no longer counts as done once it is started. Only quests that just
-  have to be started (such as Desert Treasure I for Curse of the Empty Lord) count as done when started, so the levels
-  of a started but unfinished quest stay in the plan and the checkpoints.
-- WOM tab: when you switch accounts while Wise Old Man data is still loading, the new account's data is loaded right
-  after. Data that arrives after Wise Old Man was switched off is no longer kept.
-- Saving when RuneLite closes or the plugin is turned off now happens on the client thread, never at the same moment
-  as a game tick changes the goals.
-- The quest data tool writes the Quest Helper commit it used into the data, and can make the same data again from
-  that commit.
-
-## 1.1.0 (2026-12-09)
-
-### Fixes
-
-- Clearer setting descriptions, saying what each one does. Shorter names for the goal card labels (Top left, Top
-  right, Bottom left, Bottom right, Bar label) and the on-screen lines (Top line, Bottom line), so they are no longer
-  cut off. The settings themselves did not change.
-- The Quests and Diaries windows are small again: a short explanation that wraps, a narrower list, the search field
-  ready to type in, and double-click to choose.
-- Goal cards: an info label that is too wide for its spot (such as "Actions left: 32.0k") is no longer cut off. The
-  right column moves left when it needs the room, and uses a shorter caption ("Act. left:") when even that is not
-  enough.
-- Plan progress: the time estimate is rounded (whole days, whole hours, or steps of 5 minutes below an hour), so it
-  no longer changes all the time.
-
-### New
-
 - After updating, a short red message in the chat at the next login says the plugin was updated and where to read
   what changed. Once per version; new users do not get it.
 - The parts of the Plan tab (Current plan, Current goals, Overview, Skills in your plan, Upcoming goals) can be put in
@@ -76,7 +67,7 @@ Ideas for a later version. Nothing here is promised.
   other way from now on, with all its goals.
 - Plan overview (setting "Plan overview" in Panel: Off, Compact or Extended): an Overview part in place of Plan
   progress, with the plan's progress, three tiles (levels gained, goals reached, skills done), the time in a framed
-  box, the next checkpoints and what you reached lately. Compact shows the tiles, the time remaining, one checkpoint
+  box, the next checkpoints and what you reached lately. Compact shows the tiles, the training time left, one checkpoint
   and the last thing reached; Extended also the start date, three checkpoints and three things reached. Off keeps the
   plain Plan progress.
 - Checkpoints: a plan made from a quest, diary or template remembers them. Its checkpoints are those quests and

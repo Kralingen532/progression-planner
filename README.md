@@ -243,31 +243,15 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 
 ## Updates
 
-### 1.2.0
+### 1.1.0
 
 New:
 
 - **Edit plan**: change levels, methods or skills of your plan without starting over; what you reached stays.
 - **Quests** and **Diaries** in the New plan window: tick several at once and plan for all of them together.
 - **Saved plans**: share a plan with **Copy code** and **Import code**.
-- WOM tab: when the data was loaded, and a **Refresh** button.
-- The time estimate is shown in hours of training ("Training left: 166 hours"), so it no longer reads as days on the
-  calendar.
-- The quest list says so when nothing matches your search.
-
-Fixed:
-
-- A goal card no longer cuts off a long value (such as "XP Gained: 260.5k"); it uses the short caption instead.
-- A started quest that must be finished first no longer counts as done; its levels stay in the plan.
-- WOM tab: switching accounts while data is loading now loads the new account's data.
-- Saving when RuneLite closes or the plugin is turned off is safer.
-
-### 1.1.0
-
-New:
-
-- **Overview** in place of Plan progress: Compact (progress, tiles with levels gained, goals and skills done, time
-  remaining, next checkpoint, last thing reached) or Extended (also start date, three checkpoints, three things
+- **Overview** in place of Plan progress: Compact (progress, tiles with levels gained, goals and skills done, training
+  time left, next checkpoint, last thing reached) or Extended (also start date, three checkpoints, three things
   reached). Can be turned off.
 - **Checkpoints**: a plan made from a quest, diary or template shows which of them (and of the quests before them)
   have their levels ready, how many skills are left, or what has to be done first. Optional pop-up when a level-up
@@ -285,13 +269,19 @@ New:
 - Hover over a goal's progress bar for its XP, or over its name for the quests and diaries it counts toward.
 - New settings: Upcoming goals shown (default 3), Time left (exact or rounded), Plan overview, Levels ready pop-up.
   "Levels per skill goal" now goes up to 98.
-- WOM tab: XP gained per skill over 3 months, or the last number of days you choose.
+- WOM tab: XP gained per skill over 3 months, or the last number of days you choose; when the data was loaded, and a
+  **Refresh** button.
+- The quest list says so when nothing matches your search.
 
 Fixed:
 
 - Clearer setting descriptions, and shorter setting names that are no longer cut off.
-- Labels on the goal cards are no longer cut off.
-- The plan's time estimate is rounded, so it no longer changes all the time.
+- Labels and long values on the goal cards (such as "XP Gained: 260.5k") are no longer cut off.
+- The plan's time estimate is shown in hours of training ("Training left: 166 hours"), so it no longer reads as days
+  on the calendar, and it is rounded, so it no longer changes all the time.
+- A started quest that must be finished first no longer counts as done; its levels stay in the plan.
+- WOM tab: switching accounts while data is loading now loads the new account's data.
+- Saving when RuneLite closes or the plugin is turned off is safer.
 
 ### 1.0.0
 

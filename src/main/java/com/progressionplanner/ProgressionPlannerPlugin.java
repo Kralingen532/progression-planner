@@ -69,9 +69,9 @@ public class ProgressionPlannerPlugin extends Plugin
 {
 	static final String DISPLAY_NAME = "Progression Planner";
 	// The version the one-time "updated" message in the chat is about: shown once per new 1.x version, not for fixes
-	// such as 1.2.1 (change it together with UPDATE_MESSAGE)
-	static final String VERSION = "1.2";
-	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.2 with new features and fixes. "
+	// such as 1.1.1 (change it together with UPDATE_MESSAGE)
+	static final String VERSION = "1.1";
+	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.1 with new features and fixes. "
 		+ "See its support page for what changed.";
 
 	// Never rename this: all saved goals and settings are stored under this group
