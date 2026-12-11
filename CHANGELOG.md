@@ -26,17 +26,11 @@ Ideas for a later version. Nothing here is promised.
 - WOM tab: "Loaded today, 22:15" with a Refresh button (at most once every 15 seconds).
 - The plan's time estimate is in hours of training ("Training left: 166 hours"; "About 166 hours of training left"),
   never in days, so it does not read as days on the calendar.
-- The one-time chat message after updating now says 1.2.
 
 ### Fixes
 
 - A goal card cut off a long value when the right column fitted but the left did not ("XP Gained: 260.5" for
   260.5k). The left column now gets the room it needs, or uses its short caption ("Gained:").
-
-## 1.1.1 (2026-12-09)
-
-### Fixes
-
 - A quest that must be finished before another no longer counts as done once it is started. Only quests that just
   have to be started (such as Desert Treasure I for Curse of the Empty Lord) count as done when started, so the levels
   of a started but unfinished quest stay in the plan and the checkpoints.

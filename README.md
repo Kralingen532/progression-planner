@@ -258,14 +258,9 @@ New:
 Fixed:
 
 - A goal card no longer cuts off a long value (such as "XP Gained: 260.5k"); it uses the short caption instead.
-
-### 1.1.1
-
-Fixed:
-
 - A started quest that must be finished first no longer counts as done; its levels stay in the plan.
 - WOM tab: switching accounts while data is loading now loads the new account's data.
-- Saving when RuneLite closes is safer.
+- Saving when RuneLite closes or the plugin is turned off is safer.
 
 ### 1.1.0
 
