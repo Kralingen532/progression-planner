@@ -1287,7 +1287,7 @@ final class GoalsView
 		Skill skill = step.skill();
 		String name = skill == null ? step.skill : Plan.name(skill);
 		int now = skill == null ? 0 : data.skillXp.getOrDefault(skill, 0);
-		int target = Experience.getXpForLevel(step.to);
+		int target = step.targetXp();
 
 		JPanel row = new JPanel(new BorderLayout(6, 0));
 		row.setBackground(Ui.CARD);
@@ -1299,7 +1299,7 @@ final class GoalsView
 
 		row.add(Ui.rows(
 			Ui.label(name, Font.BOLD, -1f, Color.WHITE, SwingConstants.LEFT),
-			Ui.label("Lv " + step.from + " / " + step.to, Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT)),
+			Ui.label(step.amount(), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.LEFT)),
 			BorderLayout.CENTER);
 
 		row.add(Ui.rows(
@@ -1489,9 +1489,7 @@ final class GoalsView
 			{
 				continue;
 			}
-			Skill skill = step.skill();
-			String name = (skill == null ? step.skill : Plan.name(skill)) + " " + step.from + " " + Ui.ARROW + " " + step.to;
-			replace.add(item(name, null, () -> plugin.replaceGoal(goal.id, step)));
+			replace.add(item(step.describe(), null, () -> plugin.replaceGoal(goal.id, step)));
 		}
 		replace.setEnabled(replace.getItemCount() > 0);
 		menu.add(replace);

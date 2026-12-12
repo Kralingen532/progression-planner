@@ -145,6 +145,12 @@ final class SavedPlansDialog
 			}
 			plugin.importSharedPlan(name, shared, saved ->
 			{
+				if (saved == null)
+				{
+					JOptionPane.showMessageDialog(dialog, "You already have every level of this plan.", "Import code",
+						JOptionPane.INFORMATION_MESSAGE);
+					return;
+				}
 				if (!saved)
 				{
 					fullMessage(dialog);

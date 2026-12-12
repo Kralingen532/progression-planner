@@ -90,7 +90,7 @@ final class PanelData
 		}
 		for (Plan.Step step : upcoming)
 		{
-			b.append(step.skill).append(step.from).append('-').append(step.to).append(step.method).append(',');
+			b.append(step.skill).append(step.from).append('-').append(step.to).append('/').append(step.toXp).append(step.method).append(',');
 		}
 		b.append('|').append(planComplete).append(plan == null ? "" : plan.target).append(plan == null ? "" : plan.method)
 			.append(plan == null ? "" : plan.name)

@@ -20,7 +20,11 @@ Ideas for a later version. Nothing here is promised.
   have to be started (such as Desert Treasure I for Curse of the Empty Lord) count as done when started, so the levels
   of a started but unfinished quest stay in the plan and the checkpoints.
 - WOM tab: when you switch accounts while Wise Old Man data is still loading, the new account's data is loaded right
-  after. Data that arrives after Wise Old Man was switched off is no longer kept.
+  after. Data that arrives after Wise Old Man (or the plugin) was switched off is no longer kept, and no new request
+  is started then. After "too many requests" (HTTP 429) nothing is asked for a minute.
+- Import code no longer fails when you already have every level of the shared plan: it says so.
+- While the plugin's panel is closed, its data is no longer made every game tick; it is made when the panel opens.
+- The XP rate memory's description now says what it does: past 10 hours, older training counts less and less.
 - Saving when RuneLite closes or the plugin is turned off now happens on the client thread, never at the same moment
   as a game tick changes the goals.
 - The quest data tool writes the Quest Helper commit it used into the data, and can make the same data again from
@@ -37,6 +41,12 @@ Ideas for a later version. Nothing here is promised.
 
 ### New
 
+- Setting "Goals" (Goals): Levels (default), XP, Mixed or From level. XP goals are an amount of XP ("Mining +100k
+  XP") instead of whole levels: about 20k at level 10, 100k at 50, 300k at 80 and 400k at 95 with the Smart goal
+  size (a little more or less each time, rounded), or the XP of 1 up to "Levels per skill goal" levels with Fixed. The
+  last one of a skill ends exactly at the level wanted, and with checkpoint focus at the level a checkpoint needs.
+  Mixed makes about half of each; From level makes level goals up to "XP goals from level" (new setting, default 70)
+  and XP goals from there. Goal cards, the on-screen tracker, Upcoming goals and the pop-up show "+100k XP".
 - Edit plan (Plan menu, or right-click the plan's name): change the level or method of a skill, add a skill or take
   one out, and rename the plan, without starting over. Goals you reached and the history stay; current goals stay
   unless their skill was taken out, moved to the other method or now goes past the new level. The upcoming goals are

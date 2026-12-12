@@ -19,6 +19,7 @@ import java.util.TreeSet;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Experience;
 import net.runelite.api.Skill;
 import net.runelite.client.config.ConfigManager;
 
@@ -339,7 +340,9 @@ class DataStore
 		plan.target.keySet().retainAll(plan.method.keySet());
 		plan.queue.removeIf(step -> step == null || step.skill() == null
 			|| !Plan.ACTIVE.equals(step.method) && !Plan.AFK.equals(step.method)
-			|| step.from < 1 || step.to <= step.from || step.to > 99);
+			|| step.from < 1 || step.to > 99
+			|| (step.toXp > 0 ? step.toXp <= step.fromXp || step.fromXp < 0 || step.toXp > Experience.getXpForLevel(99)
+				: step.to <= step.from));
 		plan.name = plan.name == null ? null : cleanName(plan.name);
 		// Checkpoints: only quests and diaries this version knows, each once (older plans have none); the dates
 		// they (or quests before them) were done, for quests this version knows

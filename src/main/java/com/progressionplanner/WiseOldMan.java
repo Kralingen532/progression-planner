@@ -63,6 +63,8 @@ final class WiseOldMan
 		double ehp;
 		double ttm;
 		long fetchedAt;
+		// Wise Old Man said "too many requests" (HTTP 429): wait a minute before asking again
+		boolean rateLimited;
 		List<Gain> gains = new ArrayList<>();
 		// XP charts loaded so far, by chart key ("mining/week")
 		final Map<String, List<Point>> charts = new ConcurrentHashMap<>();
@@ -119,6 +121,7 @@ final class WiseOldMan
 			if (!details.ok)
 			{
 				data.error = details.message;
+				data.rateLimited = details.code == 429;
 				return CompletableFuture.completedFuture(data);
 			}
 			readDetails(data, details.json);
@@ -135,6 +138,7 @@ final class WiseOldMan
 					if (!gained.ok)
 					{
 						data.error = gained.message;
+						data.rateLimited = gained.code == 429;
 						data.gains.clear();
 						return data;
 					}

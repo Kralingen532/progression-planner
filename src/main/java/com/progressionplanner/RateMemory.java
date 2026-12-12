@@ -8,11 +8,13 @@ import net.runelite.api.Skill;
 /**
  * Your usual XP per hour in every skill, remembered between sessions, for the time estimates of upcoming goals and of
  * the whole plan. It adds up the XP gained and the time trained (only time the skill's tracker ran, not paused
- * time). Only about the last 10 hours of each skill count, so it follows when you switch to a faster method.
+ * time). Once a skill has more than 10 hours, both totals are scaled down to 10 hours, keeping the rate: older
+ * training weighs less and less without being dropped at once, so the rate follows when you switch to a faster
+ * method.
  */
 final class RateMemory
 {
-	// Only the last ten hours of training count
+	// The totals are kept at (at most) ten hours of training
 	static final long WINDOW_MILLIS = 10 * 3_600_000L;
 	// Less than ten minutes of training says too little
 	static final long MIN_MILLIS = 10 * 60_000L;

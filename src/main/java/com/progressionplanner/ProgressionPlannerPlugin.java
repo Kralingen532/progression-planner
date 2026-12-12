@@ -777,7 +777,7 @@ public class ProgressionPlannerPlugin extends Plugin
 		onClientThread(() ->
 		{
 			Plan plan = named(Plan.of(targets, methods, skillXp, maxStep(), config.strategy(), new Random(),
-				System.currentTimeMillis()), name);
+				System.currentTimeMillis(), goalKind()), name);
 			if (plan != null && sources != null)
 			{
 				plan.sources = new ArrayList<>(sources);
@@ -829,7 +829,8 @@ public class ProgressionPlannerPlugin extends Plugin
 					mode = null;
 				}
 			}
-			goals.editPlan(target, method, name, focus, chance, mode, maxStep(), config.strategy(), new Random());
+			goals.editPlan(target, method, name, focus, chance, mode, maxStep(), config.strategy(), new Random(),
+				goalKind());
 			levelsMet = null;
 			checkLevelsReady();
 			refreshPanel();
@@ -842,6 +843,14 @@ public class ProgressionPlannerPlugin extends Plugin
 	void renamePlan(String name)
 	{
 		onClientThread(() -> goals.renamePlan(name));
+	}
+
+	/**
+	 * Which goals plans are cut into (setting "Goals").
+	 */
+	private Plan.Kind goalKind()
+	{
+		return new Plan.Kind(config.goalType(), config.xpGoalsFrom());
 	}
 
 	private int maxStep()
@@ -928,7 +937,7 @@ public class ProgressionPlannerPlugin extends Plugin
 		}
 		List<Plan.Focus> focus = wanted == ProgressionPlannerConfig.CheckpointFocus.OFF ? List.of()
 			: Checkpoints.focus(checkpoints(plan), player());
-		goals.refocus(focus, wanted.chance(), wanted.name(), maxStep(), config.strategy(), new Random());
+		goals.refocus(focus, wanted.chance(), wanted.name(), maxStep(), config.strategy(), new Random(), goalKind());
 		refreshPanel();
 	}
 
@@ -991,8 +1000,8 @@ public class ProgressionPlannerPlugin extends Plugin
 	}
 
 	/**
-	 * Saves a shared plan under a name, made again from your own levels: its goals start at your levels now. False
-	 * when the saved plans are full.
+	 * Saves a shared plan under a name, made again from your own levels: its goals start at your levels now. Gives
+	 * true when saved, false when the saved plans are full, null when you already have every level of it.
 	 */
 	void importSharedPlan(String name, Plan shared, Consumer<Boolean> done)
 	{
@@ -1010,7 +1019,13 @@ public class ProgressionPlannerPlugin extends Plugin
 				}
 			});
 			Plan plan = Plan.of(targets, methods, skillXp, maxStep(), config.strategy(), new Random(),
-				System.currentTimeMillis());
+				System.currentTimeMillis(), goalKind());
+			if (plan == null)
+			{
+				// Every level of this plan is reached already: nothing to save
+				SwingUtilities.invokeLater(() -> done.accept(null));
+				return;
+			}
 			plan.name = name;
 			plan.sources = new ArrayList<>(shared.sources);
 			boolean saved = addSavedPlan(name, plan);
@@ -1181,8 +1196,9 @@ public class ProgressionPlannerPlugin extends Plugin
 		}
 		else
 		{
-			popup.show("Goal reached!", Plan.name(goal.skill) + " level " + Experience.getLevelForXp(goal.targetXp)
-				+ " achieved!",
+			popup.show("Goal reached!", goal.xpGoal
+				? Plan.name(goal.skill) + " +" + Ui.xpAmount(goal.amount()) + " XP achieved!"
+				: Plan.name(goal.skill) + " level " + Experience.getLevelForXp(goal.targetXp) + " achieved!",
 				goal.skill == null ? null : skillIconManager.getSkillImage(goal.skill), false);
 		}
 	}
@@ -1258,6 +1274,14 @@ public class ProgressionPlannerPlugin extends Plugin
 	 * Builds the panel's data on the client thread (where the goals and plan change), so the panel always gets a
 	 * consistent copy; called from another thread (the panel, the settings) it is passed on to the client thread.
 	 */
+	/**
+	 * The panel came into view: give it fresh data.
+	 */
+	void requestPanelRefresh()
+	{
+		refreshPanel();
+	}
+
 	private void refreshPanel()
 	{
 		if (!client.isClientThread())
@@ -1266,7 +1290,8 @@ public class ProgressionPlannerPlugin extends Plugin
 			return;
 		}
 		ProgressionPlannerPanel current = panel;
-		if (current != null)
+		// Nothing to make while the panel is closed: it asks again when it is opened
+		if (current != null && current.wantsData())
 		{
 			PanelData data = buildData();
 			planSnapshot = data.plan;

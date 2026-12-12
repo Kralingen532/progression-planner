@@ -177,4 +177,27 @@ public class DataStoreTest
 		assertEquals(java.util.List.of("plan", "skills", "goals", "progress", "upcoming"),
 			DataStore.partOrder("skills,nonsense,skills,goals,progress"));
 	}
+
+	@Test
+	public void xpGoalsSurviveSavingAndBadOnesAreDropped()
+	{
+		Plan plan = new Plan();
+		plan.target.put("MINING", 80);
+		plan.method.put("MINING", Plan.AFK);
+		plan.start.put("MINING", 70);
+		Plan.Step xp = new Plan.Step("MINING", 70, 71, Plan.AFK);
+		xp.fromXp = Experience.getXpForLevel(70);
+		xp.toXp = xp.fromXp + 250_000;
+		Plan.Step same = new Plan.Step("MINING", 71, 71, Plan.AFK);
+		same.fromXp = xp.toXp;
+		same.toXp = xp.toXp + 200_000;
+		Plan.Step bad = new Plan.Step("MINING", 72, 72, Plan.AFK);
+		bad.fromXp = 900_000;
+		bad.toXp = 800_000;
+		plan.queue.addAll(java.util.List.of(xp, same, bad));
+		Plan back = DataStore.valid(new com.google.gson.Gson().fromJson(new com.google.gson.Gson().toJson(plan), Plan.class));
+		assertEquals(2, back.queue.size());
+		assertEquals(xp.toXp, back.queue.get(0).toXp);
+		assertTrue(back.queue.get(1).xpGoal());
+	}
 }

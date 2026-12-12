@@ -369,7 +369,9 @@ final class GoalEngine
 		goal.createdAt = System.currentTimeMillis();
 		goal.startXp = xp;
 		goal.currentXp = xp;
-		goal.targetXp = Experience.getXpForLevel(step.to);
+		goal.targetXp = step.targetXp();
+		goal.xpGoal = step.xpGoal();
+		goal.xpAmount = step.xpGoal() ? step.toXp - step.fromXp : 0;
 		goal.title = goal.describe();
 		return goal;
 	}
@@ -533,6 +535,12 @@ final class GoalEngine
 	void refocus(List<Plan.Focus> focus, double chance, String mode, int maxStep,
 		ProgressionPlannerConfig.Strategy strategy, java.util.Random random)
 	{
+		refocus(focus, chance, mode, maxStep, strategy, random, Plan.Kind.LEVELS);
+	}
+
+	void refocus(List<Plan.Focus> focus, double chance, String mode, int maxStep,
+		ProgressionPlannerConfig.Strategy strategy, java.util.Random random, Plan.Kind kind)
+	{
 		Plan current = plan;
 		if (current == null || current.complete())
 		{
@@ -550,9 +558,26 @@ final class GoalEngine
 				levels.merge(goal.skill, Experience.getLevelForXp(goal.targetXp), Math::max);
 			}
 		}
-		current.refocus(focus, chance, mode, levels, maxStep, strategy, random);
+		current.refocus(focus, chance, mode, levels, xpAfterOpenGoals(), maxStep, strategy, random, kind);
 		dirty = true;
 		save();
+	}
+
+	/**
+	 * The XP of every skill when its open goal is reached: where the upcoming goals of that skill start.
+	 */
+	private Map<Skill, Integer> xpAfterOpenGoals()
+	{
+		Map<Skill, Integer> xp = new java.util.EnumMap<>(Skill.class);
+		xp.putAll(skillXp);
+		for (Goal goal : goals)
+		{
+			if (goal.isOpen() && goal.skill != null)
+			{
+				xp.merge(goal.skill, goal.targetXp, Math::max);
+			}
+		}
+		return xp;
 	}
 
 	/**
@@ -564,6 +589,13 @@ final class GoalEngine
 	 */
 	void editPlan(Map<String, Integer> target, Map<String, String> method, String name, List<Plan.Focus> focus,
 		double chance, String mode, int maxStep, ProgressionPlannerConfig.Strategy strategy, java.util.Random random)
+	{
+		editPlan(target, method, name, focus, chance, mode, maxStep, strategy, random, Plan.Kind.LEVELS);
+	}
+
+	void editPlan(Map<String, Integer> target, Map<String, String> method, String name, List<Plan.Focus> focus,
+		double chance, String mode, int maxStep, ProgressionPlannerConfig.Strategy strategy, java.util.Random random,
+		Plan.Kind kind)
 	{
 		Plan current = plan;
 		if (current == null || current.complete() || target.isEmpty())
@@ -634,7 +666,8 @@ final class GoalEngine
 				levels.merge(goal.skill, Experience.getLevelForXp(goal.targetXp), Math::max);
 			}
 		}
-		current.refocus(focus == null ? List.of() : focus, chance, mode, levels, maxStep, strategy, random);
+		current.refocus(focus == null ? List.of() : focus, chance, mode, levels, xpAfterOpenGoals(), maxStep, strategy,
+			random, kind);
 		dirty = true;
 		fillSlots();
 		save();

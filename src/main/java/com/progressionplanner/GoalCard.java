@@ -79,7 +79,7 @@ final class GoalCard
 		boolean paused = data.session(goal).paused(data.now, data.pauseMillis);
 		TrackerBar bar = new TrackerBar(goal.progress(), barColor(goal), paused,
 			"Lvl. " + Experience.getLevelForXp(goal.startXp), centerText(goal, data),
-			"Lvl. " + Experience.getLevelForXp(goal.targetXp),
+			goal.xpGoal ? goal.endLabel() : "Lvl. " + goal.endLabel(),
 			data.levelMarkers ? levelMarks(goal) : new double[0]);
 		bar.setToolTipText(barTooltip(goal));
 		card.add(bar, BorderLayout.SOUTH);

@@ -352,6 +352,18 @@ final class Ui
 		return tenths(value, 1_000_000_000) + "b";
 	}
 
+	/**
+	 * An amount of XP for an XP goal: "250k" for a round amount, otherwise like shortNumber ("12.5k", "1.2m").
+	 */
+	static String xpAmount(long value)
+	{
+		if (value >= 1_000 && value < 1_000_000 && value % 1_000 == 0)
+		{
+			return value / 1_000 + "k";
+		}
+		return shortNumber(value);
+	}
+
 	private static String tenths(long value, long unit)
 	{
 		long tenths = value / (unit / 10);

@@ -290,4 +290,126 @@ public class PlanTest
 		}
 		assertEquals(plan.target, reached);
 	}
+
+	private Plan plan(ProgressionPlannerConfig.GoalType type, int seed)
+	{
+		return Plan.of(targets, methods, skillXp, 0, ProgressionPlannerConfig.Strategy.RANDOM, new Random(seed), 0,
+			new Plan.Kind(type, 70));
+	}
+
+	/**
+	 * Every XP from each skill's start to its level wanted is in the queue once, in order (XP goals end where the
+	 * next goal of the skill starts; a goal of whole levels starts at the start of its level).
+	 */
+	private void assertXpChain(Plan plan)
+	{
+		Map<String, Integer> at = new HashMap<>();
+		plan.start.forEach((skill, level) -> at.put(skill, Experience.getXpForLevel(level)));
+		for (Plan.Step step : plan.queue)
+		{
+			int start = step.xpGoal() ? step.fromXp : Experience.getXpForLevel(step.from);
+			assertTrue(step.skill + " starts where the last goal ended",
+				step.xpGoal() ? start == at.get(step.skill) : Experience.getLevelForXp(at.get(step.skill)) == step.from);
+			assertTrue(step.targetXp() > at.get(step.skill));
+			at.put(step.skill, step.targetXp());
+		}
+		plan.target.forEach((skill, level) -> assertEquals(skill, Experience.getXpForLevel(level), (int) at.get(skill)));
+	}
+
+	@Test
+	public void xpGoalsGetBiggerAtHigherLevels()
+	{
+		int[][] expected = {{10, 20_000}, {50, 100_000}, {80, 300_000}, {95, 400_000}};
+		for (int[] row : expected)
+		{
+			for (int seed = 0; seed < 20; seed++)
+			{
+				int size = Plan.xpGoalSize(row[0], 0, new Random(seed));
+				assertTrue(row[0] + ": " + size, size >= row[1] * 0.79 && size <= row[1] * 1.21);
+				assertEquals(0, size % (size < 10_000 ? 1_000 : size < 100_000 ? 5_000 : 10_000));
+			}
+		}
+		// Fixed: the XP of 1 up to that many levels from here
+		int fixed = Plan.xpGoalSize(60, 1, new Random(1));
+		int oneLevel = Experience.getXpForLevel(61) - Experience.getXpForLevel(60);
+		assertTrue(Math.abs(fixed - oneLevel) <= 5_000);
+	}
+
+	@Test
+	public void xpGoalsCoverEveryLevelAndEndAtTheLevelWanted()
+	{
+		want(Skill.MINING, 60, 85, Plan.AFK);
+		want(Skill.AGILITY, 20, 50, Plan.ACTIVE);
+		Plan plan = plan(ProgressionPlannerConfig.GoalType.XP, 4);
+		for (Plan.Step step : plan.queue)
+		{
+			assertTrue(step.xpGoal());
+			assertTrue(step.amount().startsWith("+") && step.amount().endsWith(" XP"));
+		}
+		assertXpChain(plan);
+	}
+
+	@Test
+	public void xpGoalsFromALevelOn()
+	{
+		want(Skill.FISHING, 40, 90, Plan.ACTIVE);
+		Plan plan = plan(ProgressionPlannerConfig.GoalType.FROM_LEVEL, 2);
+		boolean levels = false;
+		boolean xp = false;
+		for (Plan.Step step : plan.queue)
+		{
+			assertEquals(step.from >= 70, step.xpGoal());
+			levels |= !step.xpGoal();
+			xp |= step.xpGoal();
+		}
+		assertTrue(levels && xp);
+		assertXpChain(plan);
+	}
+
+	@Test
+	public void mixedGoalsHaveBoth()
+	{
+		want(Skill.COOKING, 30, 95, Plan.ACTIVE);
+		want(Skill.WOODCUTTING, 30, 95, Plan.AFK);
+		Plan plan = plan(ProgressionPlannerConfig.GoalType.MIXED, 5);
+		boolean levels = false;
+		boolean xp = false;
+		for (Plan.Step step : plan.queue)
+		{
+			levels |= !step.xpGoal();
+			xp |= step.xpGoal();
+		}
+		assertTrue(levels && xp);
+		assertXpChain(plan);
+		// Only levels: as before, no XP goal
+		for (Plan.Step step : plan(ProgressionPlannerConfig.GoalType.LEVELS, 5).queue)
+		{
+			assertTrue(!step.xpGoal());
+		}
+	}
+
+	@Test
+	public void xpGoalsStopAtACheckpointLevel()
+	{
+		want(Skill.RANGED, 20, 60, Plan.ACTIVE);
+		want(Skill.HERBLORE, 20, 30, Plan.ACTIVE);
+		Plan plan = plan(ProgressionPlannerConfig.GoalType.XP, 3);
+		Map<Skill, Integer> pass = new EnumMap<>(Skill.class);
+		pass.put(Skill.RANGED, 25);
+		Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
+		skillXp.forEach((skill, xp) -> levels.put(skill, Experience.getLevelForXp(xp)));
+		plan.refocus(List.of(new Plan.Focus("UNDERGROUND_PASS", pass)), 1.0, "STRONG", levels, skillXp, 0,
+			ProgressionPlannerConfig.Strategy.RANDOM, new Random(3), new Plan.Kind(ProgressionPlannerConfig.GoalType.XP, 70));
+		boolean at25 = false;
+		for (Plan.Step step : plan.queue)
+		{
+			if ("RANGED".equals(step.skill) && step.fromXp < Experience.getXpForLevel(25))
+			{
+				assertTrue(step.toXp <= Experience.getXpForLevel(25));
+				at25 |= step.toXp == Experience.getXpForLevel(25);
+			}
+		}
+		assertTrue(at25);
+		assertXpChain(plan);
+	}
 }

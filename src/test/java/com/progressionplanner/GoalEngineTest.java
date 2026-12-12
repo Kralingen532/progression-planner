@@ -816,4 +816,26 @@ public class GoalEngineTest
 		from.put(afk.skill.name(), Experience.getLevelForXp(afk.targetXp));
 		assertQueueCovers(engine, from);
 	}
+
+	@Test
+	public void xpGoalsBecomeGoalsOfThatMuchXp()
+	{
+		want(Skill.MINING, 80, 90, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.setSynced(true);
+		Plan plan = Plan.of(targets, methods, skillXp, 0, ProgressionPlannerConfig.Strategy.RANDOM, new Random(1), 0,
+			new Plan.Kind(ProgressionPlannerConfig.GoalType.XP, 70));
+		Plan.Step first = plan.queue.get(0);
+		engine.setPlan(plan);
+		Goal goal = engine.active(Plan.AFK);
+		assertTrue(goal.xpGoal);
+		assertEquals(first.toXp, goal.targetXp);
+		assertEquals(Plan.name(Skill.MINING) + " +" + Ui.xpAmount(first.toXp - first.fromXp) + " XP", goal.describe());
+		assertTrue(goal.endLabel().startsWith("+"));
+		// Reaching it starts the next XP goal where this one ended
+		reach(engine, goal);
+		Goal next = engine.active(Plan.AFK);
+		assertTrue(next.xpGoal);
+		assertEquals(goal.targetXp, next.startXp);
+	}
 }

@@ -28,6 +28,12 @@ final class WomController
 	private volatile String playerName;
 	private volatile WiseOldMan.Data data;
 	private volatile boolean loading;
+	// Set when the plugin stops: answers that arrive later are dropped and nothing new is asked
+	private volatile boolean stopped;
+	// After "too many requests": nothing is asked before this time
+	private volatile long waitUntil;
+	// How long to wait after "too many requests"
+	static final long RATE_LIMIT_WAIT_MILLIS = 60_000;
 	// The chart chosen under "XP gained per skill" (Wise Old Man's names) and the charts being loaded
 	private volatile String chartSkill = "overall";
 	private volatile String chartPeriod = "week";
@@ -78,11 +84,13 @@ final class WomController
 	 */
 	void clear()
 	{
+		stopped = true;
 		data = null;
 	}
 
 	/**
-	 * The Refresh button: loads the data again now (at most once every 15 seconds, see refresh).
+	 * The Refresh button: loads the data again now (at most once every 15 seconds, and not within a minute of "too
+	 * many requests"; see refresh).
 	 */
 	void refreshNow()
 	{
@@ -154,7 +162,8 @@ final class WomController
 	private void refresh()
 	{
 		String name = playerName;
-		if (name == null || name.isEmpty() || loading || !enabled.getAsBoolean())
+		if (stopped || name == null || name.isEmpty() || loading || !enabled.getAsBoolean()
+			|| System.currentTimeMillis() < waitUntil)
 		{
 			return;
 		}
@@ -171,11 +180,19 @@ final class WomController
 		{
 			// Only for the player still logged in, and not after Wise Old Man was switched off meanwhile
 			boolean samePlayer = name.equals(playerName);
+			loading = false;
+			if (stopped)
+			{
+				return;
+			}
+			if (result.rateLimited)
+			{
+				waitUntil = System.currentTimeMillis() + RATE_LIMIT_WAIT_MILLIS;
+			}
 			if (samePlayer && enabled.getAsBoolean())
 			{
 				data = result;
 			}
-			loading = false;
 			clientThread.invokeLater(() ->
 			{
 				refreshPanel.run();
@@ -204,7 +221,8 @@ final class WomController
 		String skill = chartSkill;
 		String period = chartPeriod;
 		String key = WiseOldMan.chartKey(skill, period);
-		if (current == null || current.error != null || !current.tracked || name == null
+		if (stopped || System.currentTimeMillis() < waitUntil || current == null || current.error != null
+			|| !current.tracked || name == null
 			|| current.charts.containsKey(key) || !chartsLoading.isEmpty() || !chartsLoading.add(key))
 		{
 			return;
@@ -217,11 +235,15 @@ final class WomController
 			{
 				current.failedCharts.add(key);
 			}
-			else if (enabled.getAsBoolean())
+			else if (enabled.getAsBoolean() && !stopped)
 			{
 				current.charts.put(key, points);
 			}
 			chartsLoading.remove(key);
+			if (stopped)
+			{
+				return;
+			}
 			clientThread.invokeLater(() ->
 			{
 				refreshPanel.run();

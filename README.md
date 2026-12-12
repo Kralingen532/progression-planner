@@ -68,6 +68,15 @@ With the **Smart** goal size (the default), goals are big at low levels, where l
 take longer: from 15 – 29 levels at level 1 down to 1 – 2 levels from level 90. With the **Fixed** goal size every
 goal is a random size from 1 up to a number of levels you choose (up to 98, so one goal can be 1 to 99).
 
+The **Goals** setting decides what a goal is:
+
+- **Levels** (the default): whole levels, such as "Mining 50 → 52".
+- **XP**: an amount of XP, such as "Mining +100k XP". XP goals get bigger as you get higher: about 20k at level 10,
+  100k at level 50, 300k at level 80 and 400k at level 95 (with the Fixed goal size: the XP of the levels you chose).
+  The last one ends exactly at the level you want.
+- **Mixed**: XP goals and level goals mixed, about half of each.
+- **From level**: level goals up to a level you choose (*XP goals from level*, 70 by default), XP goals from there.
+
 The **Skill order** setting decides which skill comes next: random, mostly low skills, or lowest first. The same skill
 never comes twice in a row while another one is left.
 
@@ -122,8 +131,8 @@ Right-click a goal for:
 **Plan progress** (with *Plan overview* Off; otherwise part of Overview) – how much of your whole plan is done, in
 **Levels** or **XP** (click to switch), and about how
 many hours of training the rest takes at your usual XP per hour (hours you play, not days on the calendar). Skills you have not trained yet are named under it ("Not measured
-yet"). The plugin remembers your XP per hour per skill between sessions (only the last 10 hours of training count, so
-it follows when you switch to a faster method).
+yet"). The plugin remembers your XP per hour per skill between sessions (older training counts less and less, so it
+follows when you switch to a faster method).
 
 **Skills in your plan** – every skill of your plan from the level it started at to the level you want ("Mining
 40 → 70"), with a bar of how much of that XP is done.
@@ -214,6 +223,8 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 | Goals | Celebration sound | A short fanfare when you reach a goal, a bigger one when your plan is done |
 | Goals | Goal size | Smart or Fixed (see above) |
 | Goals | Levels per skill goal | The largest goal with the Fixed goal size (up to 98); does nothing with Smart |
+| Goals | Goals | Levels, XP, Mixed or From level (see above) |
+| Goals | XP goals from level | With Goals set to From level: the level XP goals start at (default 70) |
 | Goals | Skill order | Random, Mostly low or Lowest first |
 | Goals | Checkpoint focus | Off, Light or Strong: how often the next goal trains toward the next checkpoint (see above) |
 | Goals | Plan levels menu option | The Plan levels option in the quest list and achievement diary tab |
@@ -247,6 +258,8 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 
 New:
 
+- **XP goals**: goals as an amount of XP ("Mining +100k XP"), only XP, mixed with level goals, or from a level on
+  (setting *Goals*).
 - **Edit plan**: change levels, methods or skills of your plan without starting over; what you reached stays.
 - **Quests** and **Diaries** in the New plan window: tick several at once and plan for all of them together.
 - **Saved plans**: share a plan with **Copy code** and **Import code**.
@@ -280,7 +293,9 @@ Fixed:
 - The plan's time estimate is shown in hours of training ("Training left: 166 hours"), so it no longer reads as days
   on the calendar, and it is rounded, so it no longer changes all the time.
 - A started quest that must be finished first no longer counts as done; its levels stay in the plan.
-- WOM tab: switching accounts while data is loading now loads the new account's data.
+- WOM tab: switching accounts while data is loading now loads the new account's data, and after "too many requests"
+  it waits a minute before asking Wise Old Man again.
+- Importing a shared plan whose levels you already all have no longer fails.
 - Saving when RuneLite closes or the plugin is turned off is safer.
 
 ### 1.0.0

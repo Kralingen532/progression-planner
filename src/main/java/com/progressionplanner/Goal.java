@@ -38,6 +38,10 @@ public class Goal
 	public int currentXp;
 	// How you train it: "ACTIVE" or "AFK" (Plan.ACTIVE, Plan.AFK)
 	public String method;
+	// An XP goal ("Mining +150k XP"), not a goal of whole levels, and its amount of XP as planned (the goal starts at
+	// your XP when it begins, which can be a little past where the plan had it)
+	public boolean xpGoal;
+	public int xpAmount;
 
 	/**
 	 * A copy for the panel and the overlay, so they never read a goal while the client thread changes it.
@@ -57,6 +61,8 @@ public class Goal
 		copy.targetXp = targetXp;
 		copy.currentXp = currentXp;
 		copy.method = method;
+		copy.xpGoal = xpGoal;
+		copy.xpAmount = xpAmount;
 		return copy;
 	}
 
@@ -74,7 +80,28 @@ public class Goal
 		{
 			return title == null ? "" : title;
 		}
+		if (xpGoal)
+		{
+			return Plan.name(skill) + " +" + Ui.xpAmount(amount()) + " XP";
+		}
 		return Plan.name(skill) + " " + Experience.getLevelForXp(startXp) + " -> " + Experience.getLevelForXp(targetXp);
+	}
+
+	/**
+	 * The XP of an XP goal: as planned, or (for an older goal without it) from its start to its end.
+	 */
+	int amount()
+	{
+		return xpAmount > 0 ? xpAmount : Math.max(0, targetXp - startXp);
+	}
+
+	/**
+	 * What the right end of the goal's bar shows: the level it ends at, or "+150k" for an XP goal.
+	 */
+	String endLabel()
+	{
+		return xpGoal ? "+" + Ui.xpAmount(amount())
+			: String.valueOf(Experience.getLevelForXp(targetXp));
 	}
 
 	/**

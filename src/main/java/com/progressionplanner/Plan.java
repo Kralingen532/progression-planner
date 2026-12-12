@@ -34,6 +34,10 @@ final class Plan
 		int from;
 		int to;
 		String method;
+		// An XP goal ("+150k XP"): the XP it starts and ends at; 0 for a goal of whole levels (from and to). For an
+		// XP goal, from and to are the levels at those XP
+		int fromXp;
+		int toXp;
 		// The quest or diary (its key) this goal trains toward with checkpoint focus: it ends at the level that
 		// checkpoint needs. Null for an ordinary goal
 		String checkpoint;
@@ -53,9 +57,46 @@ final class Plan
 			this.method = method;
 		}
 
+		/**
+		 * Whether this is an XP goal ("+150k XP") rather than a goal of whole levels.
+		 */
+		boolean xpGoal()
+		{
+			return toXp > 0;
+		}
+
+		/**
+		 * The XP this goal ends at.
+		 */
+		int targetXp()
+		{
+			return toXp > 0 ? toXp : Experience.getXpForLevel(Math.max(1, Math.min(99, to)));
+		}
+
+		/**
+		 * "Lv 41 / 43", or "+150k XP" for an XP goal.
+		 */
+		String amount()
+		{
+			return toXp > 0 ? "+" + Ui.xpAmount(toXp - fromXp) + " XP" : "Lv " + from + " / " + to;
+		}
+
+		/**
+		 * "Mining 41 → 43", or "Mining +150k XP" for an XP goal.
+		 */
+		String describe()
+		{
+			Skill known = skill();
+			String name = known == null ? skill : name(known);
+			return toXp > 0 ? name + " +" + Ui.xpAmount(toXp - fromXp) + " XP"
+				: name + " " + from + " " + Ui.ARROW + " " + to;
+		}
+
 		Step copy()
 		{
 			Step copy = new Step(skill, from, to, method);
+			copy.fromXp = fromXp;
+			copy.toXp = toXp;
 			copy.checkpoint = checkpoint;
 			return copy;
 		}
@@ -102,11 +143,90 @@ final class Plan
 	}
 
 	/**
+	 * Which goals the plan makes (setting "Goals"): whole levels, XP amounts, both mixed, or XP from a level on.
+	 */
+	static final class Kind
+	{
+		static final Kind LEVELS = new Kind(ProgressionPlannerConfig.GoalType.LEVELS, 70);
+
+		final ProgressionPlannerConfig.GoalType type;
+		final int fromLevel;
+
+		Kind(ProgressionPlannerConfig.GoalType type, int fromLevel)
+		{
+			this.type = type == null ? ProgressionPlannerConfig.GoalType.LEVELS : type;
+			this.fromLevel = Math.max(1, Math.min(99, fromLevel));
+		}
+
+		/**
+		 * Whether the next goal of a skill at this level is an XP goal. Only Mixed uses the random.
+		 */
+		boolean xpGoal(int level, Random random)
+		{
+			switch (type)
+			{
+				case XP:
+					return true;
+				case FROM_LEVEL:
+					return level >= fromLevel;
+				case MIXED:
+					return random.nextBoolean();
+				default:
+					return false;
+			}
+		}
+	}
+
+	// Levels and the size of an XP goal there with the smart goal size; between them it goes up evenly
+	private static final int[][] XP_SIZES = {{1, 20_000}, {10, 20_000}, {50, 100_000}, {80, 300_000}, {95, 400_000},
+		{99, 400_000}};
+
+	/**
+	 * The XP of an XP goal starting at this level. Smart (maxStep 0): about 20k at level 10, 100k at 50, 300k at 80
+	 * and 400k at 95, a little more or less each time. Fixed: the XP of 1 up to maxStep levels from here. Rounded to
+	 * a round number (1k, 5k or 10k).
+	 */
+	static int xpGoalSize(int level, int maxStep, Random random)
+	{
+		double size;
+		if (maxStep <= 0)
+		{
+			double base = XP_SIZES[XP_SIZES.length - 1][1];
+			for (int i = 1; i < XP_SIZES.length; i++)
+			{
+				if (level <= XP_SIZES[i][0])
+				{
+					int[] low = XP_SIZES[i - 1];
+					int[] high = XP_SIZES[i];
+					double part = (level - low[0]) / (double) Math.max(1, high[0] - low[0]);
+					base = low[1] + Math.max(0, Math.min(1, part)) * (high[1] - low[1]);
+					break;
+				}
+			}
+			size = base * (0.8 + 0.4 * random.nextDouble());
+		}
+		else
+		{
+			int levels = 1 + random.nextInt(maxStep);
+			int end = Math.min(99, level + levels);
+			size = Experience.getXpForLevel(end) - Experience.getXpForLevel(Math.min(98, level));
+		}
+		int step = size < 10_000 ? 1_000 : size < 100_000 ? 5_000 : 10_000;
+		return (int) Math.max(1_000, Math.round(size / step) * step);
+	}
+
+	/**
 	 * A plan for the chosen skills: level wanted and training method per skill. Skills already at (or above) the
 	 * level are left out. Null when nothing is left.
 	 */
 	static Plan of(Map<Skill, Integer> targets, Map<Skill, String> methods, Map<Skill, Integer> skillXp, int maxStep,
 		ProgressionPlannerConfig.Strategy strategy, Random random, long now)
+	{
+		return of(targets, methods, skillXp, maxStep, strategy, random, now, Kind.LEVELS);
+	}
+
+	static Plan of(Map<Skill, Integer> targets, Map<Skill, String> methods, Map<Skill, Integer> skillXp, int maxStep,
+		ProgressionPlannerConfig.Strategy strategy, Random random, long now, Kind kind)
 	{
 		Plan plan = new Plan();
 		for (Map.Entry<Skill, Integer> entry : targets.entrySet())
@@ -138,8 +258,8 @@ final class Plan
 		}
 		for (String method : METHODS)
 		{
-			plan.queue.addAll(steps(plan, method, plan.start, levels, Math.max(0, maxStep), strategy, random,
-				List.of(), 0));
+			plan.queue.addAll(steps(plan, method, plan.start, levels, skillXp, Math.max(0, maxStep), strategy, random,
+				List.of(), 0, kind));
 		}
 		plan.createdAt = now;
 		return plan;
@@ -152,6 +272,16 @@ final class Plan
 	 */
 	void refocus(List<Focus> focusOrder, double chance, String mode, Map<Skill, Integer> levels, int maxStep,
 		ProgressionPlannerConfig.Strategy strategy, Random random)
+	{
+		refocus(focusOrder, chance, mode, levels, null, maxStep, strategy, random, Kind.LEVELS);
+	}
+
+	/**
+	 * The same, with the XP each skill is at (after the open goals; null: the start of its level) and the kind of
+	 * goals to make.
+	 */
+	void refocus(List<Focus> focusOrder, double chance, String mode, Map<Skill, Integer> levels,
+		Map<Skill, Integer> xp, int maxStep, ProgressionPlannerConfig.Strategy strategy, Random random, Kind kind)
 	{
 		List<Step> rebuilt = new ArrayList<>();
 		for (String method : METHODS)
@@ -167,7 +297,8 @@ final class Plan
 					from.put(entry.getKey(), levels.getOrDefault(skill, 1));
 				}
 			}
-			rebuilt.addAll(steps(this, method, from, levels, Math.max(0, maxStep), strategy, random, focusOrder, chance));
+			rebuilt.addAll(steps(this, method, from, levels, xp, Math.max(0, maxStep), strategy, random, focusOrder,
+				chance, kind));
 		}
 		queue = rebuilt;
 		focus = mode;
@@ -181,7 +312,8 @@ final class Plan
 	 * refocus).
 	 */
 	private static List<Step> steps(Plan plan, String method, Map<String, Integer> from, Map<Skill, Integer> allLevels,
-		int maxStep, ProgressionPlannerConfig.Strategy strategy, Random random, List<Focus> focusOrder, double chance)
+		Map<Skill, Integer> xpNow, int maxStep, ProgressionPlannerConfig.Strategy strategy, Random random,
+		List<Focus> focusOrder, double chance, Kind kind)
 	{
 		Map<Skill, Integer> levels = new EnumMap<>(Skill.class);
 		for (Map.Entry<String, String> entry : plan.method.entrySet())
@@ -192,6 +324,15 @@ final class Plan
 			{
 				levels.put(skill, start);
 			}
+		}
+		// The XP every skill is at as the steps go: the start of its level, or further into it when known
+		Map<Skill, Integer> xp = new EnumMap<>(Skill.class);
+		for (Map.Entry<Skill, Integer> entry : levels.entrySet())
+		{
+			int start = Experience.getXpForLevel(entry.getValue());
+			Integer now = xpNow == null ? null : xpNow.get(entry.getKey());
+			xp.put(entry.getKey(), now != null && Experience.getLevelForXp(Math.max(0, now)) == entry.getValue()
+				? Math.max(start, now) : start);
 		}
 		// Every skill's level as the steps go, for the checkpoints (skills of the other method stay where they are)
 		Map<Skill, Integer> simulated = new EnumMap<>(Skill.class);
@@ -257,25 +398,54 @@ final class Plan
 			}
 			Skill skill = choose(pool, levels, last, strategy, random);
 			int start = levels.get(skill);
-			int size;
-			if (maxStep <= 0)
+			int wanted = plan.target.get(skill.name());
+			int at = xp.get(skill);
+			Step step;
+			if (kind != null && kind.xpGoal(start, random))
 			{
-				int[] range = smartRange(start);
-				size = range[0] + random.nextInt(range[1] - range[0] + 1);
+				// An XP goal: a round amount of XP; the last one ends exactly at the level wanted (it takes the rest
+				// when what is left would be a tiny goal)
+				int size = xpGoalSize(start, maxStep, random);
+				int end = Experience.getXpForLevel(wanted);
+				int stop = at + size < end - size / 4 ? at + size : end;
+				step = new Step(skill.name(), start, Experience.getLevelForXp(stop), method);
+				step.fromXp = at;
+				step.toXp = stop;
 			}
 			else
 			{
-				size = 1 + random.nextInt(maxStep);
+				int size;
+				if (maxStep <= 0)
+				{
+					int[] range = smartRange(start);
+					size = range[0] + random.nextInt(range[1] - range[0] + 1);
+				}
+				else
+				{
+					size = 1 + random.nextInt(maxStep);
+				}
+				step = new Step(skill.name(), start, Math.min(wanted, start + size), method);
 			}
-			int to = Math.min(plan.target.get(skill.name()), start + size);
-			Step step = new Step(skill.name(), start, to, method);
 			if (focus != null && needed.contains(skill))
 			{
 				// Ends at the level the checkpoint needs, not past it
-				step.to = Math.min(to, focusLevel(plan, focus, skill));
+				int level = focusLevel(plan, focus, skill);
+				if (step.xpGoal())
+				{
+					if (step.toXp > Experience.getXpForLevel(level))
+					{
+						step.toXp = Experience.getXpForLevel(level);
+						step.to = level;
+					}
+				}
+				else
+				{
+					step.to = Math.min(step.to, level);
+				}
 				step.checkpoint = focus.key;
 			}
 			steps.add(step);
+			xp.put(skill, step.targetXp());
 			levels.put(skill, step.to);
 			simulated.put(skill, step.to);
 			last = skill;
@@ -370,7 +540,8 @@ final class Plan
 			}
 			queue.remove(i);
 			i--;
-			if (step.skill() != null && level(step.skill, skillXp) < step.to)
+			Skill skill = step.skill();
+			if (skill != null && skillXp.getOrDefault(skill, 0) < step.targetXp())
 			{
 				return step;
 			}
@@ -403,7 +574,7 @@ final class Plan
 		{
 			Step step = queue.get(i);
 			if (step.skill.equals(wanted.skill) && step.from == wanted.from && step.to == wanted.to
-				&& step.method.equals(wanted.method))
+				&& step.toXp == wanted.toXp && step.method.equals(wanted.method))
 			{
 				return i;
 			}

@@ -70,6 +70,30 @@ public interface ProgressionPlannerConfig extends Config
 	}
 
 	/**
+	 * Which goals a plan is cut into: whole levels, XP amounts, both, or XP from a level on.
+	 */
+	enum GoalType
+	{
+		LEVELS("Levels"),
+		MIXED("Mixed"),
+		XP("XP"),
+		FROM_LEVEL("From level");
+
+		private final String label;
+
+		GoalType(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	/**
 	 * How many levels one goal is.
 	 */
 	enum GoalSize
@@ -167,21 +191,21 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigSection(
 		name = "Goals",
-		description = "How goals are made, and what happens when you reach one",
+		description = "How goals are made, and what happens when you<br>reach one",
 		position = 10
 	)
 	String goalsSection = "goals";
 
 	@ConfigSection(
 		name = "Panel",
-		description = "What the Plan tab shows, and whether there is a History tab",
+		description = "What the Plan tab shows, and whether there is a<br>History tab",
 		position = 20
 	)
 	String goalsTabSection = "goalsTab";
 
 	@ConfigSection(
 		name = "Tracker",
-		description = "The goal cards, which work like RuneLite's XP Tracker",
+		description = "The goal cards, which work like RuneLite's XP<br>Tracker",
 		position = 30,
 		closedByDefault = true
 	)
@@ -189,7 +213,7 @@ public interface ProgressionPlannerConfig extends Config
 
 	@ConfigSection(
 		name = "Overlay",
-		description = "Your goals on the game screen, like the XP Tracker's on-screen tracker",
+		description = "Your goals on the game screen, like the XP<br>Tracker's on-screen tracker",
 		position = 40,
 		closedByDefault = true
 	)
@@ -208,7 +232,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "celebrationSound",
 		name = "Celebration sound",
-		description = "A short fanfare when you reach a goal, and a bigger one when your plan is done",
+		description = "A short fanfare when you reach a goal, and a<br>bigger one when your plan is done",
 		position = 4,
 		section = goalsSection
 	)
@@ -220,8 +244,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "wiseOldMan",
 		name = "Wise Old Man",
-		description = "Adds a WOM tab that shows your XP gained per skill over a period you choose, fetched from "
-			+ "wiseoldman.net",
+		description = "Adds a WOM tab that shows your XP gained per<br>"
+			+ "skill over a period you choose, fetched from<br>wiseoldman.net",
 		warning = "This feature submits your IP address and your RuneScape name to a 3rd-party server not controlled or "
 			+ "verified by RuneLite developers",
 		position = 1
@@ -236,7 +260,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "completionPopup",
 		name = "Goal reached pop-up",
-		description = "A short pop-up at the top of the game screen when you reach a goal",
+		description = "A short pop-up at the top of the game screen<br>when you reach a goal",
 		position = 1,
 		section = goalsSection
 	)
@@ -248,7 +272,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "planPopup",
 		name = "Plan completed pop-up",
-		description = "A bigger pop-up at the top of the game screen when every goal of your plan is reached",
+		description = "A bigger pop-up at the top of the game screen<br>when every goal of your plan is reached",
 		position = 2,
 		section = goalsSection
 	)
@@ -260,7 +284,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "levelsReadyPopup",
 		name = "Levels ready pop-up",
-		description = "A pop-up when a level-up gives you every level a quest or diary of your plan needs. Only for "
+		description = "A pop-up when a level-up gives you every level a<br>"
+			+ "quest or diary of your plan needs. Only for<br>"
 			+ "plans made from quests, diaries or templates.",
 		position = 3,
 		section = goalsSection
@@ -273,9 +298,11 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "goalSize",
 		name = "Goal size",
-		description = "How many levels one goal is. Smart: big goals at low levels, where levels are quick (15 to 29 "
-			+ "levels at level 1), smaller as levels take longer (1 to 3 in the 80s, 1 to 2 in the 90s). Fixed: "
-			+ "a random size from 1 up to \"Levels per skill goal\". Used when a new plan is made.",
+		description = "How many levels one goal is.<br>Smart: big goals at low levels, where levels are<br>"
+			+ "quick (15 to 29 levels at level 1), smaller as<br>"
+			+ "levels take longer (1 to 3 in the 80s, 1 to 2 in<br>the 90s).<br>"
+			+ "Fixed: a random size from 1 up to \"Levels per<br>"
+			+ "skill goal\". XP goals follow it too (see Goals).<br>Used when a new plan is made.",
 		position = 6,
 		section = goalsSection
 	)
@@ -288,8 +315,9 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "maxStep",
 		name = "Levels per skill goal",
-		description = "Only with Goal size Fixed: the largest goal in levels; each goal is 1 up to this many levels. "
-			+ "Does nothing with Smart. Used when a new plan is made.",
+		description = "Only with Goal size Fixed: the largest goal in<br>"
+			+ "levels; each goal is 1 up to this many levels.<br>Does nothing with Smart.<br>"
+			+ "Used when a new plan is made.",
 		position = 7,
 		section = goalsSection
 	)
@@ -299,12 +327,44 @@ public interface ProgressionPlannerConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "goalType",
+		name = "Goals",
+		description = "What a goal is.<br>Levels: whole levels (\"Mining 50 → 52\").<br>"
+			+ "XP: an amount of XP (\"Mining +100k XP\"), bigger<br>"
+			+ "at higher levels: about 20k at level 10, 100k at<br>50, 300k at 80 and 400k at 95.<br>"
+			+ "Mixed: both, about half of each.<br>From level: whole levels up to \"XP goals from<br>"
+			+ "level\", XP goals from there.<br>Used when a new plan is made, and when Edit plan<br>"
+			+ "or Checkpoint focus makes the upcoming goals<br>again.",
+		position = 8,
+		section = goalsSection
+	)
+	default GoalType goalType()
+	{
+		return GoalType.LEVELS;
+	}
+
+	@Range(min = 2, max = 98)
+	@ConfigItem(
+		keyName = "xpGoalsFrom",
+		name = "XP goals from level",
+		description = "Only with Goals set to From level: below this<br>"
+			+ "level goals are whole levels, from this level on<br>they are amounts of XP.",
+		position = 9,
+		section = goalsSection
+	)
+	default int xpGoalsFrom()
+	{
+		return 70;
+	}
+
+	@ConfigItem(
 		keyName = "strategy",
 		name = "Skill order",
-		description = "Which skill the next goal is for. Random: any skill of the plan. Mostly low: random, but low "
-			+ "skills come up more often. Lowest first: always your lowest skill. Never the same skill twice in "
-			+ "a row. Used when a new plan is made.",
-		position = 8,
+		description = "Which skill the next goal is for.<br>Random: any skill of the plan.<br>"
+			+ "Mostly low: random, but low skills come up more<br>often.<br>"
+			+ "Lowest first: always your lowest skill. Never<br>the same skill twice in a row.<br>"
+			+ "Used when a new plan is made.",
+		position = 10,
 		section = goalsSection
 	)
 	default Strategy strategy()
@@ -315,9 +375,10 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "questBoosts",
 		name = "Count stat boosts",
-		description = "Plans made from quests or diaries, and their checkpoints: where a quest allows a boost, plan the "
-			+ "level minus a common boost (such as +5 Agility from a summer pie) and count it as ready at that "
-			+ "level",
+		description = "Plans made from quests or diaries, and their<br>"
+			+ "checkpoints: where a quest allows a boost, plan<br>"
+			+ "the level minus a common boost (such as +5<br>"
+			+ "Agility from a summer pie) and count it as ready<br>at that level",
 		position = 1,
 		section = experimentalSection
 	)
@@ -331,11 +392,13 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = CHECKPOINT_FOCUS_KEY,
 		name = "Checkpoint focus",
-		description = "Plans made from quests or diaries: how often the next goal is a skill the next checkpoint still "
-			+ "needs (quests you must do first come first). Such a goal stops at the level that checkpoint needs. Off: "
-			+ "never. Light: about 6 in 10 goals. Strong: about 8 in 10. Changing it puts your upcoming goals "
-			+ "in a new order; your current goals stay.",
-		position = 9,
+		description = "Plans made from quests or diaries: how often the<br>"
+			+ "next goal is a skill the next checkpoint still<br>"
+			+ "needs (quests you must do first come first).<br>"
+			+ "Such a goal stops at the level that checkpoint<br>needs.<br>Off: never.<br>"
+			+ "Light: about 6 in 10 goals.<br>Strong: about 8 in 10.<br>"
+			+ "Changing it puts your upcoming goals in a new<br>order; your current goals stay.",
+		position = 11,
 		section = goalsSection
 	)
 	default CheckpointFocus checkpointFocus()
@@ -346,9 +409,10 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "questMenu",
 		name = "Plan levels menu option",
-		description = "Right-click a quest in the quest list, or an area in the achievement diary tab, and choose "
-			+ "Plan levels to make a new plan of the levels it needs",
-		position = 10,
+		description = "Right-click a quest in the quest list, or an<br>"
+			+ "area in the achievement diary tab, and choose<br>"
+			+ "Plan levels to make a new plan of the levels it<br>needs",
+		position = 12,
 		section = goalsSection
 	)
 	default boolean questMenu()
@@ -361,9 +425,12 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "planOverview",
 		name = "Plan overview",
-		description = "What the top of the Plan tab shows. Compact: progress, levels gained, goals reached, skills "
-			+ "done, the training time left, the next checkpoint and the last thing reached. Extended: also the "
-			+ "start date, three checkpoints and three things reached. Off: the plain Plan progress part.",
+		description = "What the top of the Plan tab shows.<br>"
+			+ "Compact: progress, levels gained, goals reached,<br>"
+			+ "skills done, the training time left, the next<br>"
+			+ "checkpoint and the last thing reached.<br>"
+			+ "Extended: also the start date, three checkpoints<br>and three things reached.<br>"
+			+ "Off: the plain Plan progress part.",
 		position = -1,
 		section = goalsTabSection
 	)
@@ -375,8 +442,9 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showPlanProgress",
 		name = "Show plan progress",
-		description = "With Plan overview Off: the Plan progress part (how much of the plan is done and about how long "
-			+ "the rest takes). With Compact or Extended: the training time left in Overview.",
+		description = "With Plan overview Off: the Plan progress part<br>"
+			+ "(how much of the plan is done and about how long<br>the rest takes).<br>"
+			+ "With Compact or Extended: the training time left<br>in Overview.",
 		position = 0,
 		section = goalsTabSection
 	)
@@ -388,8 +456,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showSkillOverview",
 		name = "Show skills in your plan",
-		description = "The Skills in your plan part: every skill of the plan from its start level to the level wanted, "
-			+ "with a progress bar",
+		description = "The Skills in your plan part: every skill of the<br>"
+			+ "plan from its start level to the level wanted,<br>with a progress bar",
 		position = 1,
 		section = goalsTabSection
 	)
@@ -401,8 +469,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showUpcoming",
 		name = "Show upcoming goals",
-		description = "The Upcoming goals part: the goals after your current ones, in an Active and an AFK list. Drag a "
-			+ "goal to change the order.",
+		description = "The Upcoming goals part: the goals after your<br>"
+			+ "current ones, in an Active and an AFK list. Drag<br>a goal to change the order.",
 		position = 2,
 		section = goalsTabSection
 	)
@@ -428,7 +496,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showCompleted",
 		name = "Show History tab",
-		description = "The History tab: your plans per year, with their dates, the goals reached and the levels gained",
+		description = "The History tab: your plans per year, with their<br>"
+			+ "dates, the goals reached and the levels gained",
 		position = 4,
 		section = goalsTabSection
 	)
@@ -442,8 +511,9 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "pauseMinutes",
 		name = "Pause tracking after",
-		description = "A skill's XP per hour only counts time while you gain XP in it. After this many minutes "
-			+ "without XP its tracker pauses (like RuneLite's XP Tracker). 0 = never pause by itself.",
+		description = "A skill's XP per hour only counts time while you<br>"
+			+ "gain XP in it. After this many minutes without<br>"
+			+ "XP its tracker pauses (like RuneLite's XP<br>Tracker). 0 = never pause by itself.",
 		position = 1,
 		section = trackerSection
 	)
@@ -467,7 +537,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "infoTopLeft",
 		name = "Top left",
-		description = "What the goal card shows top left, such as XP gained, XP left or XP per hour",
+		description = "What the goal card shows top left, such as XP<br>gained, XP left or XP per hour",
 		position = 3,
 		section = trackerSection
 	)
@@ -479,7 +549,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "infoTopRight",
 		name = "Top right",
-		description = "What the goal card shows top right, such as XP gained, XP left or XP per hour",
+		description = "What the goal card shows top right, such as XP<br>gained, XP left or XP per hour",
 		position = 4,
 		section = trackerSection
 	)
@@ -491,7 +561,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "infoBottomLeft",
 		name = "Bottom left",
-		description = "What the goal card shows bottom left, such as XP gained, XP left or XP per hour",
+		description = "What the goal card shows bottom left, such as XP<br>gained, XP left or XP per hour",
 		position = 5,
 		section = trackerSection
 	)
@@ -503,7 +573,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "infoBottomRight",
 		name = "Bottom right",
-		description = "What the goal card shows bottom right, such as XP gained, XP left or XP per hour",
+		description = "What the goal card shows bottom right, such as<br>XP gained, XP left or XP per hour",
 		position = 6,
 		section = trackerSection
 	)
@@ -515,8 +585,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "barLabel",
 		name = "Bar label",
-		description = "What the middle of a goal card's progress bar shows while its tracker runs. It shows \"Paused\" "
-			+ "when the tracker is paused.",
+		description = "What the middle of a goal card's progress bar<br>"
+			+ "shows while its tracker runs. It shows \"Paused\"<br>when the tracker is paused.",
 		position = 7,
 		section = trackerSection
 	)
@@ -528,9 +598,10 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "timeLeftFormat",
 		name = "Time left",
-		description = "Exact: to the second, like RuneLite's XP Tracker (\"5 hours 22:12\"). Rounded: whole days or "
-			+ "hours (\"2 days\", \"5 hours\", \"< 1 hour\"), so it changes less often. For the goal cards "
-			+ "and the on-screen tracker.",
+		description = "Exact: to the second, like RuneLite's XP Tracker<br>(\"5 hours 22:12\").<br>"
+			+ "Rounded: whole days or hours (\"2 days\", \"5<br>"
+			+ "hours\", \"< 1 hour\"), so it changes less often.<br>"
+			+ "For the goal cards and the on-screen tracker.",
 		position = 8,
 		section = trackerSection
 	)
@@ -542,8 +613,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "levelMarkers",
 		name = "Show intermediate level markers",
-		description = "A small mark in the progress bar at every level between the goal's start and end, for goals of "
-			+ "more than one level",
+		description = "A small mark in the progress bar at every level<br>"
+			+ "between the goal's start and end, for goals of<br>more than one level",
 		position = 9,
 		section = trackerSection
 	)
@@ -557,9 +628,11 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "canvasMenu",
 		name = "Add skill tab canvas menu option",
-		description = "Adds \"Add to canvas\" to the right-click menu of a skill with a goal in the skills tab: shows "
-			+ "that goal on the game screen (or removes it). Right-clicking a goal in the panel does the same. "
-			+ "The game screen is empty again after logging out.",
+		description = "Adds \"Add to canvas\" to the right-click menu of<br>"
+			+ "a skill with a goal in the skills tab: shows<br>"
+			+ "that goal on the game screen (or removes it).<br>"
+			+ "Right-clicking a goal in the panel does the<br>"
+			+ "same. The game screen is empty again after<br>logging out.",
 		position = 1,
 		section = overlaySection
 	)
@@ -571,7 +644,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "overlayLeftLabel",
 		name = "Top line",
-		description = "What a goal on the game screen shows on its top line",
+		description = "What a goal on the game screen shows on its top<br>line",
 		position = 2,
 		section = overlaySection
 	)
@@ -583,7 +656,7 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "overlayRightLabel",
 		name = "Bottom line",
-		description = "What a goal on the game screen shows on its bottom line",
+		description = "What a goal on the game screen shows on its<br>bottom line",
 		position = 3,
 		section = overlaySection
 	)

@@ -138,7 +138,7 @@ class GoalOverlay extends Overlay
 		g.fillRect(x, y, (int) Math.round(width * progress), BAR_HEIGHT);
 
 		String left = String.valueOf(Experience.getLevelForXp(goal.startXp));
-		String right = String.valueOf(Experience.getLevelForXp(goal.targetXp));
+		String right = goal.endLabel();
 		String center = String.format(Locale.US, "%.1f%%", progress * 100);
 		int textY = y + (BAR_HEIGHT - metrics.getHeight()) / 2 + metrics.getAscent();
 		Ui.shadowText(g, left, x + 5, textY, Color.WHITE);
