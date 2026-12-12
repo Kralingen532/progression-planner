@@ -469,8 +469,8 @@ public interface ProgressionPlannerConfig extends Config
 	@ConfigItem(
 		keyName = "showUpcoming",
 		name = "Show upcoming goals",
-		description = "The Upcoming goals part: the goals after your<br>"
-			+ "current ones, in an Active and an AFK list. Drag<br>a goal to change the order.",
+		description = "The Upcoming goals part: the next goal of every<br>"
+			+ "skill, in an Active and an AFK list. Drag a goal<br>to change the order.",
 		position = 2,
 		section = goalsTabSection
 	)

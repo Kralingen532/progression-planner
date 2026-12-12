@@ -130,7 +130,7 @@ final class WiseOldMan
 			{
 				gains.add(send(http, gson, API + "/players/" + name + "/gained?period=" + period));
 			}
-			return CompletableFuture.allOf(gains.toArray(new CompletableFuture[0])).thenApply(done ->
+			return CompletableFuture.allOf(gains.toArray(new CompletableFuture<?>[0])).thenApply(done ->
 			{
 				for (int i = 0; i < PERIODS.length; i++)
 				{

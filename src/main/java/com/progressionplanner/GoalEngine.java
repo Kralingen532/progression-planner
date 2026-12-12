@@ -171,11 +171,10 @@ final class GoalEngine
 			{
 				continue;
 			}
-			int from = Experience.getLevelForXp(open.currentXp);
-			int to = Experience.getLevelForXp(open.targetXp);
-			if (from < to)
+			Plan.Step rest = stepFor(open, open.method);
+			if (rest != null)
 			{
-				copy.queue.add(index++, new Plan.Step(open.skill.name(), from, to, open.method));
+				copy.queue.add(index++, rest);
 			}
 		}
 		return copy;
@@ -357,6 +356,28 @@ final class GoalEngine
 		}
 	}
 
+	/**
+	 * What is left of an open goal, as a step for the queue (when it goes back: Replace with, Switch, saving the
+	 * plan). An XP goal stays an XP goal, from the XP now to its end; null when nothing is left.
+	 */
+	static Plan.Step stepFor(Goal goal, String method)
+	{
+		if (goal.skill == null || goal.currentXp >= goal.targetXp)
+		{
+			return null;
+		}
+		int level = Experience.getLevelForXp(goal.currentXp);
+		int to = Experience.getLevelForXp(goal.targetXp);
+		if (goal.xpGoal)
+		{
+			Plan.Step step = new Plan.Step(goal.skill.name(), level, to, method);
+			step.fromXp = goal.currentXp;
+			step.toXp = goal.targetXp;
+			return step;
+		}
+		return level < to ? new Plan.Step(goal.skill.name(), level, to, method) : null;
+	}
+
 	private Goal goalFor(Plan.Step step)
 	{
 		Skill skill = step.skill();
@@ -476,11 +497,10 @@ final class GoalEngine
 			return;
 		}
 		goals.remove(goal);
-		int level = Experience.getLevelForXp(goal.currentXp);
-		int to = Experience.getLevelForXp(goal.targetXp);
-		if (level < to)
+		Plan.Step rest = stepFor(goal, goal.method);
+		if (rest != null)
 		{
-			current.queue.set(position, new Plan.Step(goal.skill.name(), level, to, goal.method));
+			current.queue.set(position, rest);
 		}
 		else
 		{
@@ -634,7 +654,7 @@ final class GoalEngine
 			String key = goal.skill.name();
 			Integer wanted = newTarget.get(key);
 			if (wanted == null || !newMethod.get(key).equals(goal.method)
-				|| Experience.getLevelForXp(goal.targetXp) > wanted)
+				|| goal.targetXp > Experience.getXpForLevel(wanted))
 			{
 				goals.remove(goal);
 			}
@@ -700,11 +720,10 @@ final class GoalEngine
 			if (goal.isOpen() && goal.skill == skill)
 			{
 				goals.remove(goal);
-				int level = Experience.getLevelForXp(goal.currentXp);
-				int to = Experience.getLevelForXp(goal.targetXp);
-				if (level < to)
+				Plan.Step rest = stepFor(goal, method);
+				if (rest != null)
 				{
-					current.queue.add(0, new Plan.Step(skill.name(), level, to, method));
+					current.queue.add(0, rest);
 				}
 			}
 		}

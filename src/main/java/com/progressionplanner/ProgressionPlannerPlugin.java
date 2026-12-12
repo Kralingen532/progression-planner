@@ -1274,14 +1274,6 @@ public class ProgressionPlannerPlugin extends Plugin
 	 * Builds the panel's data on the client thread (where the goals and plan change), so the panel always gets a
 	 * consistent copy; called from another thread (the panel, the settings) it is passed on to the client thread.
 	 */
-	/**
-	 * The panel came into view: give it fresh data.
-	 */
-	void requestPanelRefresh()
-	{
-		refreshPanel();
-	}
-
 	private void refreshPanel()
 	{
 		if (!client.isClientThread())
@@ -1290,8 +1282,7 @@ public class ProgressionPlannerPlugin extends Plugin
 			return;
 		}
 		ProgressionPlannerPanel current = panel;
-		// Nothing to make while the panel is closed: it asks again when it is opened
-		if (current != null && current.wantsData())
+		if (current != null)
 		{
 			PanelData data = buildData();
 			planSnapshot = data.plan;

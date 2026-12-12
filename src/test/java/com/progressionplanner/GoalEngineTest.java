@@ -838,4 +838,86 @@ public class GoalEngineTest
 		assertTrue(next.xpGoal);
 		assertEquals(goal.targetXp, next.startXp);
 	}
+
+	private GoalEngine xpEngine()
+	{
+		want(Skill.MINING, 90, 99, Plan.AFK);
+		want(Skill.FISHING, 90, 99, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.setSynced(true);
+		engine.setPlan(Plan.of(targets, methods, skillXp, 0, ProgressionPlannerConfig.Strategy.RANDOM, new Random(2), 0,
+			new Plan.Kind(ProgressionPlannerConfig.GoalType.XP, 70)));
+		return engine;
+	}
+
+	@Test
+	public void anXpGoalStaysAnXpGoalWhenItsSkillSwitchesMethod()
+	{
+		GoalEngine engine = xpEngine();
+		Goal open = engine.active(Plan.AFK);
+		assertTrue(open.xpGoal);
+		engine.switchMethod(open.skill, Plan.ACTIVE);
+		// Its XP is still planned, as an XP goal from the XP now to where it ended
+		Goal moved = engine.active(Plan.ACTIVE);
+		assertNotNull(moved);
+		assertEquals(open.skill, moved.skill);
+		assertTrue(moved.xpGoal);
+		assertEquals(open.targetXp, moved.targetXp);
+	}
+
+	@Test
+	public void anXpGoalStaysAnXpGoalWhenReplaced()
+	{
+		GoalEngine engine = xpEngine();
+		Goal open = engine.active(Plan.AFK);
+		Plan.Step other = null;
+		for (Plan.Step step : engine.plan().upcoming(Plan.AFK))
+		{
+			if (!step.skill.equals(open.skill.name()))
+			{
+				other = step;
+				break;
+			}
+		}
+		assertNotNull(other);
+		engine.replaceWith(open.id, other);
+		boolean kept = false;
+		for (Plan.Step step : engine.plan().queue)
+		{
+			kept |= step.skill.equals(open.skill.name()) && step.xpGoal() && step.toXp == open.targetXp;
+		}
+		assertTrue(kept);
+	}
+
+	@Test
+	public void savingThePlanKeepsTheRestOfAnXpGoal()
+	{
+		GoalEngine engine = xpEngine();
+		Goal open = engine.active(Plan.AFK);
+		PanelData data = new PanelData();
+		engine.fill(data);
+		Plan.Step first = data.plan.queue.get(0);
+		assertEquals(open.skill.name(), first.skill);
+		assertTrue(first.xpGoal());
+		assertEquals(open.currentXp, first.fromXp);
+		assertEquals(open.targetXp, first.toXp);
+	}
+
+	@Test
+	public void editPlanDropsAnXpGoalThatGoesPastALowerLevel()
+	{
+		want(Skill.MINING, 80, 90, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.setSynced(true);
+		engine.setPlan(Plan.of(targets, methods, skillXp, 0, ProgressionPlannerConfig.Strategy.RANDOM, new Random(1), 0,
+			new Plan.Kind(ProgressionPlannerConfig.GoalType.XP, 70)));
+		Goal open = engine.active(Plan.AFK);
+		int level = Experience.getLevelForXp(open.targetXp);
+		// The goal ends within this level, past its start: lowering the plan to that level must drop it
+		assertTrue(open.targetXp > Experience.getXpForLevel(level));
+		engine.editPlan(levels(Skill.MINING, Math.max(81, level)), ways(Skill.MINING, Plan.AFK), null, List.of(), 0, null,
+			0, ProgressionPlannerConfig.Strategy.RANDOM, new Random(1));
+		Goal now = engine.active(Plan.AFK);
+		assertTrue(now == null || now.targetXp <= Experience.getXpForLevel(Math.max(81, level)));
+	}
 }

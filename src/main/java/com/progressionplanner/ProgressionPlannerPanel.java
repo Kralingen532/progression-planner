@@ -133,31 +133,14 @@ class ProgressionPlannerPanel extends PluginPanel
 		buttons.add(planButton, BorderLayout.CENTER);
 		add(buttons, BorderLayout.SOUTH);
 
-		// While hidden, the plugin makes no new data for it; when it comes into view it asks for fresh data and
-		// shows what it has meanwhile
+		// Built again when it comes into view and something changed while it was hidden
 		addHierarchyListener(e ->
 		{
-			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0)
+			if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing())
 			{
-				visible = isShowing();
-				if (visible)
-				{
-					showNewest();
-					plugin.requestPanelRefresh();
-				}
+				showNewest();
 			}
 		});
-	}
-
-	// Whether the panel is on screen (set on Swing's thread, read on the client thread)
-	private volatile boolean visible;
-
-	/**
-	 * Whether the panel is on screen: only then is new data made for it every tick.
-	 */
-	boolean wantsData()
-	{
-		return visible;
 	}
 
 	/**
