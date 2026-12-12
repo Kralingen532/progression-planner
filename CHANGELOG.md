@@ -9,7 +9,7 @@ Ideas for a later version. Nothing here is promised.
 - A short GIF in the README of reaching a goal.
 - Goals past level 99: virtual levels up to 126 and XP goals up to 200M.
 
-## 1.1.0 (not released yet)
+## 1.1.0 (2026-12-12)
 
 ### Fixes
 
