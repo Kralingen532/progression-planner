@@ -9,7 +9,7 @@ Ideas for a later version. Nothing here is promised.
 - A short GIF in the README of reaching a goal.
 - Goals past level 99: virtual levels up to 126 and XP goals up to 200M.
 
-## 1.1.1 (not released yet)
+## 1.1.1 (2026-12-19)
 
 ### New
 
@@ -20,6 +20,8 @@ Ideas for a later version. Nothing here is promised.
 - "Recently reached" is a part of its own in the Plan tab, with the last three goals reached (and quests or diaries
   done), newest first. Like the other parts it can be folded and dragged; new setting "Show recently reached" (Panel,
   on by default). It is no longer inside Overview. A saved part order from 1.1.0 gets it right after Overview.
+- A short red chat message at the next login tells players of an earlier version that the plugin was updated to
+  1.1.1 and what is new (once; new users do not get it).
 
 ## 1.1.0 (2026-12-12)
 
