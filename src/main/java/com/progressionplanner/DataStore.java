@@ -45,6 +45,8 @@ class DataStore
 	static final int MAX_HISTORY = 200;
 	private static final String SAVED_PLANS_KEY = "savedPlans";
 	private static final String RATES_KEY = "rateMemory";
+	// Time trained per day, for the "Finish date" (per account)
+	private static final String PLAY_TIME_KEY = "playTime";
 	// The XP tracker counts of every skill (XP gained, actions, time), per account
 	private static final String SESSIONS_KEY = "trackerSessions";
 	private static final String CODE_PREFIX = "PP1:";
@@ -167,6 +169,7 @@ class DataStore
 		return key != null && (DATA_VERSION_KEY.equals(key) || GOALS_KEY.equals(key) || PLAN_KEY.equals(key)
 			|| HISTORY_KEY.equals(key)
 			|| SAVED_PLANS_KEY.equals(key) || RATES_KEY.equals(key) || SESSIONS_KEY.equals(key)
+			|| PLAY_TIME_KEY.equals(key)
 			|| COLLAPSED_KEY.equals(key) || PROGRESS_LEVELS_KEY.equals(key) || PART_ORDER_KEY.equals(key)
 			|| SEEN_VERSION_KEY.equals(key)
 			|| key.endsWith(BROKEN_SUFFIX));
@@ -225,7 +228,7 @@ class DataStore
 
 	/**
 	 * The order of the parts of the Plan tab: the saved order, with parts it does not know left out and parts it
-	 * lacks added where they are by default.
+	 * lacks added right after the part they follow by default.
 	 */
 	List<String> loadPartOrder()
 	{
@@ -246,12 +249,23 @@ class DataStore
 				}
 			}
 		}
+		// A part the saved order does not have (new in this version) goes right after the part before it by default
 		for (int i = 0; i < GoalsView.PARTS.size(); i++)
 		{
 			String id = GoalsView.PARTS.get(i);
 			if (!order.contains(id))
 			{
-				order.add(Math.min(i, order.size()), id);
+				int at = 0;
+				for (int before = i - 1; before >= 0; before--)
+				{
+					int place = order.indexOf(GoalsView.PARTS.get(before));
+					if (place >= 0)
+					{
+						at = place + 1;
+						break;
+					}
+				}
+				order.add(at, id);
 			}
 		}
 		return order;
@@ -413,6 +427,34 @@ class DataStore
 	void saveRates(Map<String, long[]> rates)
 	{
 		writeAccount(RATES_KEY, gson.toJson(rates));
+	}
+
+	/**
+	 * The time trained per day of the current account (see PlayTime); null when none or unreadable.
+	 */
+	Map<String, Long> loadPlayTime()
+	{
+		String json = readAccount(PLAY_TIME_KEY);
+		if (json == null || json.isEmpty())
+		{
+			return null;
+		}
+		try
+		{
+			return gson.fromJson(json, new TypeToken<Map<String, Long>>()
+			{
+			}.getType());
+		}
+		catch (RuntimeException e)
+		{
+			log.warn("Could not read the time trained per day; it starts again", e);
+			return null;
+		}
+	}
+
+	void savePlayTime(Map<String, Long> playTime)
+	{
+		writeAccount(PLAY_TIME_KEY, gson.toJson(playTime));
 	}
 
 	/**

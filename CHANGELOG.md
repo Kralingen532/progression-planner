@@ -9,6 +9,18 @@ Ideas for a later version. Nothing here is promised.
 - A short GIF in the README of reaching a goal.
 - Goals past level 99: virtual levels up to 126 and XP goals up to 200M.
 
+## 1.1.1 (not released yet)
+
+### New
+
+- Extended overview: "Finish date", the date the plan is likely done. It is the training time left at the hours
+  you train per day: the plugin measures the time any skill's tracker runs (not paused) per day, keeps the last 14
+  days per account, and averages the whole days (not today; days you did not play count as 0). Known after 3 whole
+  days ("known in 2 days" until then).
+- "Recently reached" is a part of its own in the Plan tab, with the last three goals reached (and quests or diaries
+  done), newest first. Like the other parts it can be folded and dragged; new setting "Show recently reached" (Panel,
+  on by default). It is no longer inside Overview. A saved part order from 1.1.0 gets it right after Overview.
+
 ## 1.1.0 (2026-12-12)
 
 ### Fixes

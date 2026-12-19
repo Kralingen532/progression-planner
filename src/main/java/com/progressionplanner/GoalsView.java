@@ -51,7 +51,8 @@ final class GoalsView
 	// The parts of the Plan tab that can be dragged to another place, in their default order
 	static final String PLAN = "plan";
 	static final String GOALS = "goals";
-	static final List<String> PARTS = List.of(PLAN, GOALS, PROGRESS, SKILLS, UPCOMING);
+	static final String REACHED = "reached";
+	static final List<String> PARTS = List.of(PLAN, GOALS, PROGRESS, REACHED, SKILLS, UPCOMING);
 
 	private final ProgressionPlannerPlugin plugin;
 	private final SkillIconManager icons;
@@ -178,6 +179,18 @@ final class GoalsView
 			}
 			parts.put(PROGRESS, part);
 			titles.put(PROGRESS, title);
+		}
+		if (planOpen && data.showRecentlyReached)
+		{
+			JPanel part = Ui.column();
+			JComponent title = foldHeader(REACHED, "Recently reached", data);
+			part.add(title);
+			if (!data.collapsed.contains(REACHED))
+			{
+				part.add(recentlyReachedList(data));
+			}
+			parts.put(REACHED, part);
+			titles.put(REACHED, title);
 		}
 		if (planOpen && data.showSkillOverview && !data.plan.targets().isEmpty())
 		{
@@ -826,6 +839,29 @@ final class GoalsView
 		return all.size() > most ? new ArrayList<>(all.subList(0, most)) : all;
 	}
 
+	/**
+	 * The date the plan is likely done: the training time left at the hours you train per day on average (measured
+	 * over the last whole days, see PlayTime). Before 3 whole days are measured: when it will be known.
+	 */
+	static String estimatedDone(PanelData data, double hours)
+	{
+		if (data.hoursPerDay < 0)
+		{
+			int left = Math.max(1, PlayTime.MIN_DAYS - data.playDays);
+			return "known in " + left + (left == 1 ? " day" : " days");
+		}
+		if (hours <= 0 || data.hoursPerDay == 0)
+		{
+			return "not known yet";
+		}
+		long days = (long) Math.ceil(hours / data.hoursPerDay);
+		if (days > 36_500)
+		{
+			return "more than 100 years";
+		}
+		return Ui.date(java.time.LocalDate.ofEpochDay(data.today + days));
+	}
+
 	private static String day(long millis)
 	{
 		return Ui.date(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate());
@@ -925,6 +961,10 @@ final class GoalsView
 				}
 			}
 			facts.add(time);
+			if (extended)
+			{
+				facts.add(fact(OverviewIcons.FINISH, "Finish date", estimatedDone(data, estimate.hours)));
+			}
 			if (extended && !estimate.unknown.isEmpty() && estimate.hours > 0)
 			{
 				facts.add(fact(OverviewIcons.MEASURED, "Measured", estimate.measured + " of "
@@ -972,26 +1012,37 @@ final class GoalsView
 			Ui.addSection(column, checkpoints);
 		}
 
-		List<Reached> recent = recentlyReached(data, extended ? 3 : 1);
-		if (!recent.isEmpty())
-		{
-			JPanel reachedCard = listCard(extended ? "Recently reached" : "Last reached", null);
-			for (Reached reached : recent)
-			{
-				JPanel line = new JPanel(new BorderLayout(6, 0));
-				line.setOpaque(false);
-				line.add(Ui.symbol("\u2714", -2f, Ui.GREEN), BorderLayout.WEST);
-				JLabel text = Ui.plainLabel(reached.text, Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.LEFT);
-				text.setMinimumSize(new Dimension(0, 0));
-				line.add(text, BorderLayout.CENTER);
-				line.add(Ui.label(day(reached.at), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.RIGHT),
-					BorderLayout.EAST);
-				line.setToolTipText(reached.text + Ui.DOT + day(reached.at));
-				reachedCard.add(listRow(line));
-			}
-			Ui.addSection(column, reachedCard);
-		}
 		return column;
+	}
+
+	/**
+	 * The Recently reached part: the last three goals reached in the plan (and quests or diaries done), newest first,
+	 * each with its date.
+	 */
+	private JPanel recentlyReachedList(PanelData data)
+	{
+		JPanel list = Ui.column();
+		List<Reached> recent = recentlyReached(data, 3);
+		JPanel card = listCard(null, null);
+		if (recent.isEmpty())
+		{
+			card.add(listRow(Ui.label("Nothing reached yet in this plan", Font.PLAIN, -1.5f, Ui.DIM,
+				SwingConstants.LEFT)));
+		}
+		for (Reached reached : recent)
+		{
+			JPanel line = new JPanel(new BorderLayout(6, 0));
+			line.setOpaque(false);
+			line.add(Ui.symbol("\u2714", -2f, Ui.GREEN), BorderLayout.WEST);
+			JLabel text = Ui.plainLabel(reached.text, Font.PLAIN, -1.5f, Color.WHITE, SwingConstants.LEFT);
+			text.setMinimumSize(new Dimension(0, 0));
+			line.add(text, BorderLayout.CENTER);
+			line.add(Ui.label(day(reached.at), Font.PLAIN, -1.5f, Ui.DIM, SwingConstants.RIGHT), BorderLayout.EAST);
+			line.setToolTipText(reached.text + Ui.DOT + day(reached.at));
+			card.add(listRow(line));
+		}
+		list.add(card);
+		return list;
 	}
 
 	/**
@@ -1044,6 +1095,11 @@ final class GoalsView
 		JPanel card = new JPanel(new net.runelite.client.ui.DynamicGridLayout(0, 1, 0, 0));
 		card.setBackground(Ui.CARD);
 		card.setBorder(BorderFactory.createLineBorder(Ui.BORDER));
+		if (title == null)
+		{
+			// Without a heading: the part's own title says what it is
+			return card;
+		}
 		JLabel heading = Ui.label(title, Font.BOLD, 0f, Color.WHITE, SwingConstants.LEFT);
 		heading.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, Ui.BORDER),
 			BorderFactory.createEmptyBorder(5, 6, 5, 6)));

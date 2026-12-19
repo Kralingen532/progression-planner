@@ -61,6 +61,13 @@ final class PanelData
 	boolean diaryIcon;
 	// The other parts of the Plan tab that are folded away (see GoalsView)
 	final Set<String> collapsed = new HashSet<>();
+	// Whether the Recently reached part is shown
+	boolean showRecentlyReached = true;
+	// For the "Finish date": today (days since 1970), the average hours trained per day (-1: not known yet)
+	// and how many whole days were measured
+	long today;
+	double hoursPerDay = -1;
+	int playDays;
 	// The order of the parts of the Plan tab, top to bottom (see GoalsView.PARTS); dragged by their title
 	List<String> partOrder = new ArrayList<>(GoalsView.PARTS);
 	// Parts of the Plan tab that can be turned off in the settings
@@ -98,7 +105,7 @@ final class PanelData
 			.append(Arrays.toString(infoLabels)).append(barLabel).append(levelMarkers).append(roundedTime).append(upcomingShown).append(overview).append(questIcon).append(diaryIcon).append(progressInLevels)
 			.append(history.size()).append(history.isEmpty() ? 0 : history.get(history.size() - 1).endedAt)
 			.append(plan == null ? "" : plan.sources.size()).append(plan == null ? "" : plan.finishedAt)
-			.append(showPlanProgress).append(showSkillOverview).append(showUpcoming).append(showCompleted)
+			.append(showPlanProgress).append(showRecentlyReached).append(showSkillOverview).append(showUpcoming).append(showCompleted)
 			.append(playerName).append(womLoading).append(womEnabled).append(wom == null ? 0 : wom.fetchedAt)
 			.append(chartSkill).append(chartPeriod).append(chartLoading).append(wom == null ? 0 : wom.charts.size())
 			.append(wom == null ? 0 : wom.failedCharts.size());
@@ -124,7 +131,8 @@ final class PanelData
 		{
 			b.append(checkpoint.item.key).append(checkpoint.status).append(checkpoint.details()).append(';');
 		}
-		return b.append('|').append(skillXp).append(roundedRates()).toString();
+		return b.append('|').append(skillXp).append(roundedRates()).append(today).append(playDays)
+			.append(Math.round(hoursPerDay * 10)).toString();
 	}
 
 	private String roundedRates()

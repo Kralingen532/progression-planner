@@ -23,6 +23,8 @@ enum OverviewIcons implements Icon
 	GOALS,
 	SKILLS,
 	STARTED,
+	// A chequered flag: the date the plan is likely done
+	FINISH,
 	TIME,
 	MEASURED,
 	INFO,
@@ -96,6 +98,24 @@ enum OverviewIcons implements Icon
 						g.fillRect(4 + col * 3, 8 + row * 3, 2, 2);
 					}
 				}
+				break;
+			case FINISH:
+				g.setColor(OUTLINE);
+				g.fillRect(2, 1, 2, 14);
+				g.setColor(SAND);
+				g.fillRect(4, 2, 10, 7);
+				g.setColor(OUTLINE);
+				for (int row = 0; row < 3; row++)
+				{
+					for (int col = 0; col < 5; col++)
+					{
+						if ((row + col) % 2 == 0)
+						{
+							g.fillRect(4 + col * 2, 2 + row * 2, 2, 2);
+						}
+					}
+				}
+				g.drawRect(4, 2, 9, 6);
 				break;
 			case TIME:
 				Path2D glass = new Path2D.Double();

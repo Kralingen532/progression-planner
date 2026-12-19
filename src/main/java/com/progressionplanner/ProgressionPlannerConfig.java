@@ -427,9 +427,10 @@ public interface ProgressionPlannerConfig extends Config
 		name = "Plan overview",
 		description = "What the top of the Plan tab shows.<br>"
 			+ "Compact: progress, levels gained, goals reached,<br>"
-			+ "skills done, the training time left, the next<br>"
-			+ "checkpoint and the last thing reached.<br>"
-			+ "Extended: also the start date, three checkpoints<br>and three things reached.<br>"
+			+ "skills done, the training time left and the next<br>"
+			+ "checkpoint.<br>"
+			+ "Extended: also the start date, the date you are<br>"
+			+ "likely done and three checkpoints.<br>"
 			+ "Off: the plain Plan progress part.",
 		position = -1,
 		section = goalsTabSection
@@ -454,11 +455,24 @@ public interface ProgressionPlannerConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "showRecentlyReached",
+		name = "Show recently reached",
+		description = "The Recently reached part: the last three goals<br>"
+			+ "you reached in your plan, newest first.",
+		position = 1,
+		section = goalsTabSection
+	)
+	default boolean showRecentlyReached()
+	{
+		return true;
+	}
+
+	@ConfigItem(
 		keyName = "showSkillOverview",
 		name = "Show skills in your plan",
 		description = "The Skills in your plan part: every skill of the<br>"
 			+ "plan from its start level to the level wanted,<br>with a progress bar",
-		position = 1,
+		position = 2,
 		section = goalsTabSection
 	)
 	default boolean showSkillOverview()
@@ -471,7 +485,7 @@ public interface ProgressionPlannerConfig extends Config
 		name = "Show upcoming goals",
 		description = "The Upcoming goals part: the next goal of every<br>"
 			+ "skill, in an Active and an AFK list. Drag a goal<br>to change the order.",
-		position = 2,
+		position = 3,
 		section = goalsTabSection
 	)
 	default boolean showUpcoming()
@@ -485,7 +499,7 @@ public interface ProgressionPlannerConfig extends Config
 		name = "Upcoming goals shown",
 		description = "How many upcoming goals the Active and the AFK list each show before \"Show more\" "
 			+ "(" + Plan.MAX_UPCOMING + " = all)",
-		position = 3,
+		position = 4,
 		section = goalsTabSection
 	)
 	default int upcomingShown()
@@ -498,7 +512,7 @@ public interface ProgressionPlannerConfig extends Config
 		name = "Show History tab",
 		description = "The History tab: your plans per year, with their<br>"
 			+ "dates, the goals reached and the levels gained",
-		position = 4,
+		position = 5,
 		section = goalsTabSection
 	)
 	default boolean showCompleted()

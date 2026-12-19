@@ -144,6 +144,8 @@ public class ProgressionPlannerPlugin extends Plugin
 	// What the last save of the XP tracker counts wrote, so an unchanged save is skipped
 	private String savedSessions;
 	// Usual XP per hour per skill, remembered between sessions, and what of each session it has counted so far
+	// Time trained per day, for the "Finish date"
+	private final PlayTime playTime = new PlayTime();
 	private final RateMemory rates = new RateMemory();
 	private final Map<Skill, long[]> counted = new ConcurrentHashMap<>();
 	// Skills whose goal is on the game screen ("Add to canvas"); not saved, so after logging out it is off again
@@ -230,6 +232,7 @@ public class ProgressionPlannerPlugin extends Plugin
 		progressInLevels = store.loadProgressInLevels();
 		goals.load();
 		rates.load(store.loadRates());
+		playTime.load(store.loadPlayTime());
 		loadSessions();
 
 		panel = new ProgressionPlannerPanel(this, skillIconManager);
@@ -277,6 +280,7 @@ public class ProgressionPlannerPlugin extends Plugin
 			{
 				stopped.clear();
 				rates.load(null);
+				playTime.load(null);
 				counted.clear();
 				skillXp.clear();
 				sessions.clear();
@@ -356,6 +360,7 @@ public class ProgressionPlannerPlugin extends Plugin
 		// data in the new one. The old account's data was saved when it logged out.
 		goals.load();
 		rates.load(store.loadRates());
+		playTime.load(store.loadPlayTime());
 		counted.clear();
 		// The XP tracker counts of this account (the other account's were saved when it logged out)
 		loadSessions();
@@ -392,11 +397,19 @@ public class ProgressionPlannerPlugin extends Plugin
 		{
 			long delta = now - lastTickMillis;
 			long pause = pauseMillis();
+			boolean[] training = {false};
 			sessions.forEach((skill, session) ->
 			{
 				session.tick(delta, now, pause);
 				remember(skill, session);
+				training[0] |= !session.paused(now, pause);
 			});
+			// Time trained today (any skill's tracker running), for the "Finish date"; a long gap (the client
+			// was frozen or asleep) does not count
+			if (training[0] && delta < 10_000)
+			{
+				playTime.add(java.time.LocalDate.now().toEpochDay(), delta);
+			}
 		}
 		lastTickMillis = now;
 
@@ -1171,6 +1184,11 @@ public class ProgressionPlannerPlugin extends Plugin
 		{
 			store.saveRates(rates.toSave());
 		}
+		// The time trained per day is saved together with the rates
+		if (store != null && playTime.takeDirty())
+		{
+			store.savePlayTime(playTime.toSave());
+		}
 	}
 
 	/**
@@ -1227,6 +1245,11 @@ public class ProgressionPlannerPlugin extends Plugin
 		// Copies: the panel shows the numbers of this game tick, not numbers that change while it is drawn
 		sessions.forEach((skill, session) -> data.sessions.put(skill, session.copy()));
 		data.now = System.currentTimeMillis();
+		long today = java.time.LocalDate.now().toEpochDay();
+		data.today = today;
+		data.hoursPerDay = playTime.hoursPerDay(today);
+		data.playDays = playTime.wholeDays(today);
+		data.showRecentlyReached = config.showRecentlyReached();
 		for (Skill skill : Skill.values())
 		{
 			double rate = rates.xpPerHour(skill);

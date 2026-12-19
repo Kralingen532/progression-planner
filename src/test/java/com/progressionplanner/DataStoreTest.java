@@ -171,11 +171,14 @@ public class DataStoreTest
 	public void partOrderKeepsKnownPartsAndAddsMissingOnes()
 	{
 		assertEquals(GoalsView.PARTS, DataStore.partOrder(null));
-		assertEquals(java.util.List.of("upcoming", "plan", "goals", "progress", "skills"),
+		assertEquals(java.util.List.of("upcoming", "plan", "goals", "progress", "reached", "skills"),
 			DataStore.partOrder("upcoming,plan,goals,progress,skills"));
-		// Unknown and double parts left out, missing ones put back where they are by default
-		assertEquals(java.util.List.of("plan", "skills", "goals", "progress", "upcoming"),
+		// Unknown and double parts left out, missing ones put right after the part they follow by default
+		assertEquals(java.util.List.of("plan", "skills", "upcoming", "goals", "progress", "reached"),
 			DataStore.partOrder("skills,nonsense,skills,goals,progress"));
+		// A saved order from 1.1.0 (without Recently reached) gets it right after Overview
+		assertEquals(java.util.List.of("skills", "progress", "reached", "plan", "goals", "upcoming"),
+			DataStore.partOrder("skills,progress,plan,goals,upcoming"));
 	}
 
 	@Test

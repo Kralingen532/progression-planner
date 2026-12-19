@@ -101,11 +101,18 @@ from your levels now.
 **Overview** – in place of Plan progress (setting *Plan overview*):
 
 - **Compact** (the default): how much of the plan is done, three tiles with the levels gained, goals reached and skills
-  done, the training time left, the next [checkpoint](#checkpoints) and the last thing you reached.
-- **Extended**: also the start date, the next three checkpoints and the last three things you reached.
+  done, the training time left and the next [checkpoint](#checkpoints).
+- **Extended**: also the start date, the **Finish date** and the next three checkpoints.
 - **Off**: the plain Plan progress below.
 
-Click the header of Overview, Plan progress, Skills in your plan or Upcoming goals to fold that part away, and click it
+**Finish date** is the date you are likely done: the training time left, at the hours you train per day. The
+plugin measures that itself: the time a skill's tracker runs (not paused), per day, over the last 14 whole days; days
+you don't play count as 0. It is known after 3 whole days.
+
+**Recently reached** – the last three goals you reached in your plan (and quests or diaries done), newest first. It can
+be turned off with *Show recently reached*.
+
+Click the header of Overview, Plan progress, Recently reached, Skills in your plan or Upcoming goals to fold that part away, and click it
 again to open it. The plugin remembers what you folded.
 
 ![A goal card, tracked like RuneLite's XP Tracker](https://raw.githubusercontent.com/Kralingen532/progression-planner/master/docs/goal-card.png)
@@ -230,6 +237,7 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 | Goals | Plan levels menu option | The Plan levels option in the quest list and achievement diary tab |
 | Panel | Plan overview | Off, Compact or Extended (see above) |
 | Panel | Show plan progress | Plan progress (with Plan overview Off), or the training time left in Overview |
+| Panel | Show recently reached | Shows or hides the Recently reached part |
 | Panel | Show skills in your plan / upcoming goals | Shows or hides that part |
 | Panel | Upcoming goals shown | How many upcoming goals each list shows before Show more |
 | Panel | Show History tab | Shows or hides the History tab |
@@ -253,6 +261,15 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
   (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 ## Updates
+
+### 1.1.1
+
+New:
+
+- **Finish date** in the Extended overview: the date you are likely done, from the training time left and how
+  long you train per day (measured by the plugin over the last 14 days).
+- **Recently reached** is a part of its own (fold it, drag it, or turn it off in the settings), with the last three
+  goals you reached.
 
 ### 1.1.0
 
