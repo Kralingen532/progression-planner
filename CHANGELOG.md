@@ -9,6 +9,16 @@ Ideas for a later version. Nothing here is promised.
 - A short GIF in the README of reaching a goal.
 - Goals past level 99: virtual levels up to 126 and XP goals up to 200M.
 
+## 1.1.2 (2026-12-21)
+
+### Fixes
+
+- The XP tracker only tracks the skills of your current goals (the Active and the AFK goal). A little XP now and then
+  in another skill (Hitpoints while questing, say) no longer pulls that skill's XP/hr down, so the time estimate and
+  the Finish date no longer drift. That XP still counts for your levels and your plan, only not for the XP/hr.
+- A test run of the plugin no longer marks the "updated" chat message as seen, so the Plugin Hub version still
+  shows it.
+
 ## 1.1.1 (2026-12-19)
 
 ### New
@@ -22,12 +32,6 @@ Ideas for a later version. Nothing here is promised.
   on by default). It is no longer inside Overview. A saved part order from 1.1.0 gets it right after Overview.
 - A short red chat message at the next login tells players of an earlier version that the plugin was updated to
   1.1.1 and what is new (once; new users do not get it).
-
-### Fixes
-
-- The XP tracker only tracks the skills of your current goals (the Active and the AFK goal). A little XP now and then
-  in another skill (Hitpoints while questing, say) no longer pulls that skill's XP/hr down, so the time estimate and
-  the Finish date no longer drift. XP gained in a skill while it is not a goal does not count once it becomes one.
 
 ## 1.1.0 (2026-12-12)
 

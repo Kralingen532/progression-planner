@@ -263,6 +263,13 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 
 ## Updates
 
+### 1.1.2
+
+Fixed:
+
+- The XP tracker only tracks the skills of your current goals, so a bit of XP now and then in another skill no longer
+  pulls its XP/hr down and moves the Finish date. That XP still counts for your levels and your plan.
+
 ### 1.1.1
 
 New:
@@ -271,11 +278,6 @@ New:
   long you train per day (measured by the plugin over the last 14 days).
 - **Recently reached** is a part of its own (fold it, drag it, or turn it off in the settings), with the last three
   goals you reached.
-
-Fixed:
-
-- The XP tracker only tracks the skills of your current goals, so a bit of XP now and then in another skill no longer
-  pulls its XP/hr down and moves the Finish date.
 
 ### 1.1.0
 

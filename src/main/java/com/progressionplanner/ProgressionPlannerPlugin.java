@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import javax.inject.Inject;
+import javax.inject.Named;
 import javax.swing.SwingUtilities;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
@@ -70,9 +71,9 @@ public class ProgressionPlannerPlugin extends Plugin
 	static final String DISPLAY_NAME = "Progression Planner";
 	// The version the one-time "updated" message in the chat is about: shown once to everyone who used an earlier
 	// version (change it together with UPDATE_MESSAGE for every release that should announce itself)
-	static final String VERSION = "1.1.1";
-	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.1.1: a Finish date in the "
-		+ "Extended overview and Recently reached as its own part. See its support page for more.";
+	static final String VERSION = "1.1.2";
+	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.1.2: XP/hr now only counts "
+		+ "the skills of your current goals, so the Finish date stays steady. See its support page for more.";
 
 	// Never rename this: all saved goals and settings are stored under this group
 	// The plugin started as "Goal Ladder": the saved settings and goals stay under this name
@@ -82,6 +83,12 @@ public class ProgressionPlannerPlugin extends Plugin
 	// when something changed), and always when logging out, when the plugin stops and when RuneLite is closed
 	private static final int SAVE_TICKS = 50;
 	private static final String WOM_KEY = "wiseOldMan";
+
+	// A test run (./gradlew run) shows the "updated" message every time but does not mark it as seen, so testing a
+	// release does not use up the message that the Plugin Hub version shows
+	@Inject
+	@Named("developerMode")
+	private boolean developerMode;
 
 	@Inject
 	private ChatMessageManager chatMessageManager;
@@ -225,7 +232,7 @@ public class ProgressionPlannerPlugin extends Plugin
 		wom = new WomController(okHttpClient, gson, clientThread, config::wiseOldMan, this::refreshPanel);
 
 		// Someone who used an earlier version gets the "updated" message once; a new user does not
-		updateNotice = store.updateNoticeDue(VERSION);
+		updateNotice = developerMode || store.updateNoticeDue(VERSION);
 		store.migrate();
 		collapsed.addAll(store.loadCollapsed());
 		partOrder = store.loadPartOrder();
@@ -303,7 +310,10 @@ public class ProgressionPlannerPlugin extends Plugin
 					.type(ChatMessageType.GAMEMESSAGE)
 					.runeLiteFormattedMessage(ColorUtil.wrapWithColorTag(UPDATE_MESSAGE, java.awt.Color.RED))
 					.build());
-				store.saveSeenVersion(VERSION);
+				if (!developerMode)
+				{
+					store.saveSeenVersion(VERSION);
+				}
 			}
 		}
 		else if (event.getGameState() == GameState.LOGIN_SCREEN)
