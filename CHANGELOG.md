@@ -23,6 +23,12 @@ Ideas for a later version. Nothing here is promised.
 - A short red chat message at the next login tells players of an earlier version that the plugin was updated to
   1.1.1 and what is new (once; new users do not get it).
 
+### Fixes
+
+- The XP tracker only tracks the skills of your current goals (the Active and the AFK goal). A little XP now and then
+  in another skill (Hitpoints while questing, say) no longer pulls that skill's XP/hr down, so the time estimate and
+  the Finish date no longer drift. XP gained in a skill while it is not a goal does not count once it becomes one.
+
 ## 1.1.0 (2026-12-12)
 
 ### Fixes

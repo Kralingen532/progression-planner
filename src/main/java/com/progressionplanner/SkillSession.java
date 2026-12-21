@@ -41,6 +41,15 @@ final class SkillSession
 	}
 
 	/**
+	 * The skill's XP while it is not tracked (no goal for it): only remembered, so nothing gained meanwhile counts
+	 * once it is tracked again. No XP gained, no action, no time.
+	 */
+	synchronized void follow(int xp)
+	{
+		lastXp = xp;
+	}
+
+	/**
 	 * One game tick, deltaMillis after the previous one. Time only counts while the skill is not paused.
 	 */
 	synchronized void tick(long deltaMillis, long now, long pauseMillis)

@@ -400,12 +400,17 @@ public class ProgressionPlannerPlugin extends Plugin
 			boolean[] training = {false};
 			sessions.forEach((skill, session) ->
 			{
+				// Time and rates only for the skills of the current goals (see onStatChanged)
+				if (!tracked(skill))
+				{
+					return;
+				}
 				session.tick(delta, now, pause);
 				remember(skill, session);
 				training[0] |= !session.paused(now, pause);
 			});
-			// Time trained today (any skill's tracker running), for the "Finish date"; a long gap (the client
-			// was frozen or asleep) does not count
+			// Time trained today (a goal's tracker running), for the "Finish date"; a long gap (the client was
+			// frozen or asleep) does not count
 			if (training[0] && delta < 10_000)
 			{
 				playTime.add(java.time.LocalDate.now().toEpochDay(), delta);
@@ -447,7 +452,17 @@ public class ProgressionPlannerPlugin extends Plugin
 
 		int xp = event.getXp();
 		Integer before = skillXp.put(skill, xp);
-		session(skill).onXp(xp, System.currentTimeMillis());
+		// Only the skills of the current goals are tracked: a little XP now and then in another skill (Hitpoints
+		// while questing, say) would pull its XP/hr down and with it the Finish date. Other skills only follow
+		// the XP, so nothing they gained meanwhile counts when they become a goal
+		if (tracked(skill))
+		{
+			session(skill).onXp(xp, System.currentTimeMillis());
+		}
+		else
+		{
+			session(skill).follow(xp);
+		}
 		goals.onXp(skill, xp);
 		panelDirty = true;
 		if (before != null && Experience.getLevelForXp(xp) > Experience.getLevelForXp(Math.max(0, before)))
@@ -761,6 +776,22 @@ public class ProgressionPlannerPlugin extends Plugin
 	java.awt.image.BufferedImage diaryIcon()
 	{
 		return diaryIcon;
+	}
+
+	/**
+	 * Whether a skill's XP is tracked now: only the skills of the open goals (the Active and the AFK goal).
+	 */
+	private boolean tracked(Skill skill)
+	{
+		for (String method : Plan.METHODS)
+		{
+			Goal goal = goals.active(method);
+			if (goal != null && goal.skill == skill)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	SkillSession session(Skill skill)

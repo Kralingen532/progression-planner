@@ -137,7 +137,8 @@ Right-click a goal for:
 
 **Plan progress** (with *Plan overview* Off; otherwise part of Overview) – how much of your whole plan is done, in
 **Levels** or **XP** (click to switch), and about how
-many hours of training the rest takes at your usual XP per hour (hours you play, not days on the calendar). Skills you have not trained yet are named under it ("Not measured
+many hours of training the rest takes at your usual XP per hour (only XP gained while the skill was one of your
+current goals counts) (hours you play, not days on the calendar). Skills you have not trained yet are named under it ("Not measured
 yet"). The plugin remembers your XP per hour per skill between sessions (older training counts less and less, so it
 follows when you switch to a faster method).
 
@@ -270,6 +271,11 @@ New:
   long you train per day (measured by the plugin over the last 14 days).
 - **Recently reached** is a part of its own (fold it, drag it, or turn it off in the settings), with the last three
   goals you reached.
+
+Fixed:
+
+- The XP tracker only tracks the skills of your current goals, so a bit of XP now and then in another skill no longer
+  pulls its XP/hr down and moves the Finish date.
 
 ### 1.1.0
 

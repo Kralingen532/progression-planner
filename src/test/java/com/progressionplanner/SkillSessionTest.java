@@ -134,4 +134,20 @@ public class SkillSessionTest
 		assertNull(SkillSession.restore(new long[]{1}));
 		assertNull(SkillSession.restore(null));
 	}
+
+	@Test
+	public void xpWhileNotTrackedDoesNotCountLater()
+	{
+		SkillSession session = new SkillSession();
+		session.onXp(1_000, 0);
+		session.onXp(1_500, 1_000);
+		assertEquals(500, session.xpGained());
+		// Not a goal for a while: the XP is only followed
+		session.follow(9_000);
+		session.follow(12_000);
+		assertEquals(500, session.xpGained());
+		// A goal again: only what comes after counts
+		session.onXp(12_100, 50_000);
+		assertEquals(600, session.xpGained());
+	}
 }
