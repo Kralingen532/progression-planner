@@ -920,4 +920,35 @@ public class GoalEngineTest
 		Goal now = engine.active(Plan.AFK);
 		assertTrue(now == null || now.targetXp <= Experience.getXpForLevel(Math.max(81, level)));
 	}
+
+	@Test
+	public void upcomingGoalsReachedElsewhereAreDropped()
+	{
+		want(Skill.ATTACK, 40, 46, Plan.ACTIVE);
+		want(Skill.THIEVING, 20, 26, Plan.ACTIVE);
+		want(Skill.FISHING, 30, 36, Plan.AFK);
+		GoalEngine engine = engine();
+		engine.syncAll();
+		engine.setPlan(plan(2));
+		Goal open = engine.active(Plan.ACTIVE);
+		Skill other = open.skill == Skill.ATTACK ? Skill.THIEVING : Skill.ATTACK;
+		int otherTarget = other == Skill.ATTACK ? 46 : 26;
+		assertTrue(engine.plan().upcoming(Plan.ACTIVE).stream().anyMatch(step -> step.skill() == other));
+
+		// Logged out, the other skill's levels reached on mobile, logged in again: the XP is read at the sync
+		engine.setSynced(false);
+		skillXp.put(other, xp(otherTarget));
+		engine.syncAll();
+		assertEquals(Goal.Status.CURRENT, find(engine, open.id).status);
+		assertTrue(engine.plan().upcoming(Plan.ACTIVE).stream().noneMatch(step -> step.skill() == other));
+		assertTrue(engine.plan().upcoming(Plan.ACTIVE).stream().anyMatch(step -> step.skill() == open.skill));
+
+		// XP while playing that reaches upcoming goals drops them too
+		Skill afk = engine.active(Plan.AFK).skill;
+		assertFalse(engine.plan().upcoming(Plan.AFK).isEmpty());
+		skillXp.put(afk, xp(34));
+		engine.onXp(afk, xp(34));
+		assertTrue(engine.plan().upcoming(Plan.AFK).stream().allMatch(step -> step.targetXp() > xp(34)));
+		assertEquals(1, engine.plan().upcoming(Plan.AFK).size());
+	}
 }

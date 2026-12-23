@@ -9,6 +9,13 @@ Ideas for a later version. Nothing here is promised.
 - A short GIF in the README of reaching a goal.
 - Goals past level 99: virtual levels up to 126 and XP goals up to 200M.
 
+## 1.1.3 (2026-12-23)
+
+### Fixes
+
+- Upcoming goals you already reached elsewhere (on mobile, say, or with the plugin off) no longer stay in the list as
+  still to do. They are dropped when you log in, or as soon as your XP reaches them.
+
 ## 1.1.2 (2026-12-21)
 
 ### Fixes

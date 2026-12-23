@@ -263,6 +263,12 @@ the website, or when you log out if RuneLite's XP Updater plugin has Wise Old Ma
 
 ## Updates
 
+### 1.1.3
+
+Fixed:
+
+- Upcoming goals you already reached elsewhere (on mobile, say) no longer stay in the list as still to do.
+
 ### 1.1.2
 
 Fixed:

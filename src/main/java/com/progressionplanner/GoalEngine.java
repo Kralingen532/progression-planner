@@ -422,6 +422,10 @@ final class GoalEngine
 	void syncAll()
 	{
 		synced = true;
+		if (plan != null)
+		{
+			plan.dropReached(skillXp);
+		}
 		for (Skill skill : Skill.values())
 		{
 			Integer xp = skillXp.get(skill);
@@ -441,7 +445,14 @@ final class GoalEngine
 	{
 		// Before syncAll the goals may still be those of the account logged in before (the account's own goals are
 		// loaded when RuneLite knows which account it is): XP must not touch them. syncAll reads every skill anyway.
-		if (synced && updateXp(skill, xp))
+		if (!synced)
+		{
+			return;
+		}
+		boolean completed = updateXp(skill, xp);
+		// Upcoming goals this XP already reaches are dropped (the open goal is handled by updateXp)
+		boolean dropped = plan != null && plan.dropReached(skillXp);
+		if (completed || dropped)
 		{
 			fillSlots();
 			save();

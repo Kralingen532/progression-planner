@@ -550,6 +550,20 @@ final class Plan
 	}
 
 	/**
+	 * Drops the steps still to come that are already reached (XP gained elsewhere, on mobile say), so they are not
+	 * shown as upcoming goals. True when any was dropped.
+	 */
+	boolean dropReached(Map<Skill, Integer> skillXp)
+	{
+		return queue.removeIf(step ->
+		{
+			Skill skill = step.skill();
+			Integer xp = skill == null ? null : skillXp.get(skill);
+			return xp != null && xp >= step.targetXp();
+		});
+	}
+
+	/**
 	 * The steps still to come for a method, in order.
 	 */
 	List<Step> upcoming(String wanted)

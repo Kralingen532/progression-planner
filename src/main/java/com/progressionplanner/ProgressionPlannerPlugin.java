@@ -71,9 +71,9 @@ public class ProgressionPlannerPlugin extends Plugin
 	static final String DISPLAY_NAME = "Progression Planner";
 	// The version the one-time "updated" message in the chat is about: shown once to everyone who used an earlier
 	// version (change it together with UPDATE_MESSAGE for every release that should announce itself)
-	static final String VERSION = "1.1.2";
-	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.1.2: XP/hr now only counts "
-		+ "the skills of your current goals, so the Finish date stays steady. See its support page for more.";
+	static final String VERSION = "1.1.3";
+	private static final String UPDATE_MESSAGE = "Progression Planner is updated to 1.1.3: upcoming goals you "
+		+ "already reached elsewhere (on mobile, say) now leave the list. See its support page for more.";
 
 	// Never rename this: all saved goals and settings are stored under this group
 	// The plugin started as "Goal Ladder": the saved settings and goals stay under this name
